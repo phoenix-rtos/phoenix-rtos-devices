@@ -8,7 +8,7 @@ LOCAL_PATH := $(call my-dir)
 
 NAME := stm32l4-multi
 
-LOCAL_SRCS = exti.c fs.c gpio.c i2c.c posixsrv.c rng.c rtc.c spi.c stm32l4-multi.c tty.c uart.c
+LOCAL_SRCS = exti.c fs.c gpio.c i2c.c posixsrv.c rng.c rtc.c spi.c stm32l4-multi.c tty.c uart.c coredumpsrv.c
 DEP_LIBS := libstm32l4-multi libtty libklog i2c-common
 ifeq ($(TARGET_SUBFAMILY),stm32l4x6)
   LOCAL_CFLAGS += -DMULTIDRV_STACKSZ=640
@@ -25,5 +25,11 @@ endif
 
 LOCAL_HEADERS := stm32l4-multi.h
 LIBS := libdummyfs libklog libposixsrv
+
+ifeq ($(COREDUMP_SUPPORT),y)
+	LIBS += libcoredumpsrv
+else
+	LOCAL_CFLAGS += -DBUILTIN_COREDUMPSRV=0
+endif
 
 include $(binary.mk)
