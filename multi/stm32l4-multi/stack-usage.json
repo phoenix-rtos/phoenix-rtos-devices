@@ -1,0 +1,98 @@
+{
+	"gcc-base": "arm-phoenix-",
+	"reserve": 128,
+	"page-size": 512,
+	"src-base": "../../../",
+	"threads": [
+		{
+			"entry": "_start",
+			"limit": {
+				"type": "value",
+				"value": 3,
+				"unit": "page"
+			}
+		},
+		{
+						"entry": "thread",
+			"limit": {
+				"type": "value",
+				"value": 640
+			}
+		},
+		{
+			"entry": "msgthr",
+			"limit": {
+				"type": "value",
+				"value": 4096
+			}
+		},
+		{
+			"entry": "tty_thread",
+			"limit": {
+				"type": "value",
+				"value": 768
+			}
+		},
+		{
+			"entry": "tty_irqthread",
+			"limit": {
+				"type": "value",
+				"value": 512
+			}
+		},
+		{
+			"entry": "tty_dmathread",
+			"limit": {
+				"type": "value",
+				"value": 512
+			}
+		},
+		{
+			"comment": "TODO for now using arbitrary limit (handled on kernel stack?)",
+			"entry": "libdma_irqHandler",
+			"limit": {
+				"type": "value",
+				"value": 192
+			}
+		},
+		{
+			"comment": "TODO for now using arbitrary limit (handled on kernel stack?)",
+			"entry": "tty_irqHandlerDMA",
+			"limit": {
+				"type": "value",
+				"value": 192
+			}
+		},
+		{
+			"entry": "pumpthr",
+			"limit": {
+				"type": "value",
+				"value": 2048
+			}
+		}
+	],
+	"extra-calls": [
+		{
+			"comments": "libtty_callbacks_t indirect calls (set via tty_thread's mtDevCtl handling)",
+			"caller": "phoenix-rtos-devices/tty/libtty/libtty.c/libtty_ioctl",
+			"callees": [
+				"phoenix-rtos-devices/multi/stm32l4-multi/tty.c/tty_setBaudrate",
+				"phoenix-rtos-devices/multi/stm32l4-multi/tty.c/tty_setCflag"
+			]
+		},
+		{
+			"comments": "libtty_callbacks_t indirect call (set via tty_thread's mtWrite handling)",
+			"caller": "phoenix-rtos-devices/tty/libtty/libtty.c/libtty_write",
+			"callees": [
+				"phoenix-rtos-devices/multi/stm32l4-multi/tty.c/tty_signalTxReady"
+			]
+		},
+		{
+			"comments": "libklog_common.ttywrite callback",
+			"caller": "phoenix-rtos-devices/libklog/libklog.c/pumpthr",
+			"callees": [
+				"phoenix-rtos-devices/multi/stm32l4-multi/stm32l4-multi.c/log_write"
+			]
+		}
+	]
+}
