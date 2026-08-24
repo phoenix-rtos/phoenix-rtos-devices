@@ -1,7 +1,8 @@
 /*
  * Phoenix-RTOS
  *
- * GRLIB SPIMCTRL Flash driver
+ * Flash driver for flash devices utilizing CFI (Common Flash Interface) 
+ * according to JEDEC Standards JESD68 and JESD21
  *
  * Copyright 2025 Phoenix Systems
  * Author: Lukasz Leczkowski
@@ -16,9 +17,8 @@
 #include <sys/mman.h>
 #include <sys/time.h>
 
-#include "flash.h"
-#include "flashdrv.h"
-
+#include "cfiFlash.h"
+#include "../grlib-spimctrl/flashdrv.h"
 
 #define FLASH_CMD_RDID 0x9fu
 
@@ -27,7 +27,8 @@
 #define FLASH_SR_WIP 0x01u /* Write in progress */
 #define FLASH_SR_WEL 0x02u /* Write enable latch */
 
-#define VID_MACRONIX 0xc2u
+/* Manufacturer ID */
+
 #define VID_SPANSION 0x01u
 
 /* clang-format off */
@@ -391,7 +392,6 @@ static const struct flash_dev *flash_query(struct spimctrl *spimctrl, cfi_info_t
 			if (flash_readEAR(flash, spimctrl, &spimctrl->ear) < 0) {
 				return NULL;
 			}
-
 			return flash;
 		}
 	}
