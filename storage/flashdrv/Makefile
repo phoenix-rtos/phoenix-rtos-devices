@@ -7,7 +7,7 @@
 NAME := flashdrv
 LOCAL_SRCS := common.c flashsrv.c
 LIBS := libstorage libmtd libptable libcache
-ifneq ($(filter $(TARGET_SUBFAMILY), grfpga gr712rc gr740),)
+ifneq ($(filter $(TARGET_SUBFAMILY), grfpga gr712rc gr740 gr765),)
 	DEP_LIBS := libftmctrl libspimctrl
 	LOCAL_CFLAGS += -DFLASHSRV_ENABLE_JFFS2=1
 	LIBS += libjffs2
