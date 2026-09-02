@@ -66,7 +66,7 @@
 #define FLASHSRV_ENABLE_LITTLEFS 0
 #endif
 
+
 void flashsrv_register(const struct flash_driver *driver);
 
-
-#endif
+#endif /* _FLASHDRV_FLASHSRV_H_ */
