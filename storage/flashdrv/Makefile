@@ -23,3 +23,6 @@ else ifneq ($(filter $(TARGET_SUBFAMILY), stm32n6),)
 endif
 
 include $(binary.mk)
+
+
+
