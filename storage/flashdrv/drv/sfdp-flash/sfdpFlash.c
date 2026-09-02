@@ -56,8 +56,8 @@ static const char *nor_vendors[] = {
 static const struct nor_info flashInfo[] = {
 	/* Macronix (MXIX) */
 	{ FLASH_ID(0xc2u, 0x2019u), "MX25L25635F", 32 * 1024 * 1024, 0x100, 0x1000, 0x10000, 2, 120, 1000, 150 * 1000, 1 },
-    /* Micron */
-    { FLASH_ID(0x20u, 0xBB21u), "MT25QU01GB", 64 * 1024 * 1024, 0x100, 0x1000, 0x10000, 2, 400, 1000, 460 * 1000, 2 }
+	/* Micron */
+	{ FLASH_ID(0x20u, 0xBB21u), "MT25QU01GB", 64 * 1024 * 1024, 0x100, 0x1000, 0x10000, 2, 400, 1000, 460 * 1000, 2 }
 };
 
 int activeDeviceIdx = -1;
@@ -148,17 +148,17 @@ static int nor_writeEnable(struct spimctrl *spimctrl, int enable)
 
 static int nor_selectAddressMode(struct spimctrl *spimctrl)
 {
-	#if USE_4BYTE_MODE
-		int res;
-		struct xferOp xfer;
-		const uint8_t cmd = FLASH_CMD_ENTER_4B;
+#if USE_4BYTE_MODE
+	int res;
+	struct xferOp xfer;
+	const uint8_t cmd = FLASH_CMD_ENTER_4B;
 
-		xfer.type = xfer_opWrite;
-		xfer.cmd = &cmd;
-		xfer.cmdLen = 1;
-		xfer.txData = NULL;
-		xfer.rxData = NULL;
-		xfer.dataLen = 0;
+	xfer.type = xfer_opWrite;
+	xfer.cmd = &cmd;
+	xfer.cmdLen = 1;
+	xfer.txData = NULL;
+	xfer.rxData = NULL;
+	xfer.dataLen = 0;
 
 	res = spimctrl_xfer(spimctrl, &xfer);
 	if (res < 0) {
@@ -171,12 +171,12 @@ static int nor_selectAddressMode(struct spimctrl *spimctrl)
 	struct xferOp xfer;
 	const uint8_t cmd = FLASH_CMD_EXIT_4B;
 
-		xfer.type = xfer_opWrite;
-		xfer.cmd = &cmd;
-		xfer.cmdLen = 1;
-		xfer.txData = NULL;
-		xfer.rxData = NULL;
-		xfer.dataLen = 0;
+	xfer.type = xfer_opWrite;
+	xfer.cmd = &cmd;
+	xfer.cmdLen = 1;
+	xfer.txData = NULL;
+	xfer.rxData = NULL;
+	xfer.dataLen = 0;
 
 	res = spimctrl_xfer(spimctrl, &xfer);
 	if (res < 0) {
@@ -278,7 +278,7 @@ int nor_waitBusy(struct spimctrl *spimctrl, time_t timeout)
 
 int nor_eraseDie(const struct _storage_devCtx_t *ctx, time_t timeout, uint8_t selDie)
 {
-    int res;
+	int res;
 	uint8_t cmd[5];
 	struct xferOp xfer;
 
@@ -288,57 +288,56 @@ int nor_eraseDie(const struct _storage_devCtx_t *ctx, time_t timeout, uint8_t se
 	addr_t addr = 0x00000000u;
 	addr_t addr0 = 0x00000000u;
 	addr_t addr1 = flashSize / 2;
-	addr_t addr1 = flashSize / 2;
 
-    if (flashInfo[activeDeviceIdx].stacked == 1) {
-        res = -EINVAL;
-        return res;
-    }
+	if (flashInfo[activeDeviceIdx].stacked == 1) {
+		res = -EINVAL;
+		return res;
+	}
 
-    if (selDie == 0) {
+	if (selDie == 0) {
 		LOG_INFO("Erasing first die \n");
-        addr = addr0;
-    }
-    else if (selDie == 1) {
+		addr = addr0;
+	}
+	else if (selDie == 1) {
 		LOG_INFO("Erasing second die \n");
-        addr = addr1;
-    }
+		addr = addr1;
+	}
 
-    if ((!ctx->spimctrl->extendedAddress)) {
+	if ((!ctx->spimctrl->extendedAddress)) {
 
 		cmd[0] = FLASH_CMD_DE;
-        cmd[1] = (addr >> 16) & 0xff;
-        cmd[2] = (addr >> 8) & 0xff;
-        cmd[3] = addr & 0xff;
+		cmd[1] = (addr >> 16) & 0xff;
+		cmd[2] = (addr >> 8) & 0xff;
+		cmd[3] = addr & 0xff;
 
 		res = nor_validateEar(ctx->spimctrl, addr);
 		if (res < 0) {
 			return res;
 		}
 
-        xfer.cmd = cmd;
-		xfer.cmdLen = 4; 
-    }
-    else {
+		xfer.cmd = cmd;
+		xfer.cmdLen = 4;
+	}
+	else {
 
 		cmd[0] = FLASH_CMD_DE;
-        cmd[1] = (addr >> 24) & 0xff;
-        cmd[2] = (addr >> 16) & 0xff;
-        cmd[3] = (addr >> 8) & 0xff;
-        cmd[4] = addr & 0xff;
+		cmd[1] = (addr >> 24) & 0xff;
+		cmd[2] = (addr >> 16) & 0xff;
+		cmd[3] = (addr >> 8) & 0xff;
+		cmd[4] = addr & 0xff;
 
-        xfer.cmd = cmd;
+		xfer.cmd = cmd;
 		xfer.cmdLen = 5;
-    }
+	}
 
 	res = nor_writeEnable(ctx->spimctrl, write_enable);
 	if (res < 0) {
 		return res;
 	}
 
-    xfer.type = xfer_opWrite;
-    xfer.txData = NULL;
-    xfer.dataLen = 0;
+	xfer.type = xfer_opWrite;
+	xfer.txData = NULL;
+	xfer.dataLen = 0;
 
 	res = spimctrl_xfer(ctx->spimctrl, &xfer);
 	if (res < 0) {
@@ -354,8 +353,8 @@ int nor_eraseChip(const struct _storage_devCtx_t *ctx, time_t timeout)
 	int res = ENODEV;
 	struct xferOp xfer;
 
-    if(flashInfo[activeDeviceIdx].stacked == 1) {
-        const uint8_t cmd = FLASH_CMD_CE;
+	if (flashInfo[activeDeviceIdx].stacked == 1) {
+		const uint8_t cmd = FLASH_CMD_CE;
 		LOG_INFO("Erasing single chip device \n");
 
 		res = nor_writeEnable(ctx->spimctrl, write_enable);
@@ -363,11 +362,11 @@ int nor_eraseChip(const struct _storage_devCtx_t *ctx, time_t timeout)
 			return res;
 		}
 
-        xfer.type = xfer_opWrite;
-        xfer.cmd = &cmd;
-        xfer.cmdLen = 1;
-        xfer.txData = NULL;
-        xfer.dataLen = 0;
+		xfer.type = xfer_opWrite;
+		xfer.cmd = &cmd;
+		xfer.cmdLen = 1;
+		xfer.txData = NULL;
+		xfer.dataLen = 0;
 
 		res = spimctrl_xfer(ctx->spimctrl, &xfer);
 		if (res < 0) {
@@ -392,7 +391,7 @@ int nor_eraseChip(const struct _storage_devCtx_t *ctx, time_t timeout)
 		}
 	}
 
-    return res;
+	return res;
 }
 
 
@@ -402,33 +401,33 @@ int nor_eraseSubSector(struct spimctrl *spimctrl, addr_t addr, time_t timeout)
 	uint8_t cmd[5];
 	struct xferOp xfer;
 
-    if((!spimctrl->extendedAddress)) {
+	if ((!spimctrl->extendedAddress)) {
 
 		cmd[0] = FLASH_CMD_SE;
-        cmd[1] = (addr >> 16) & 0xff;
-        cmd[2] = (addr >> 8) & 0xff;
-        cmd[3] = addr & 0xff;
+		cmd[1] = (addr >> 16) & 0xff;
+		cmd[2] = (addr >> 8) & 0xff;
+		cmd[3] = addr & 0xff;
 
 		res = nor_validateEar(spimctrl, addr);
 		if (res < 0) {
 			return res;
 		}
 
-        xfer.cmd = cmd;
-	    xfer.cmdLen = 4;
-    }
-    else {
+		xfer.cmd = cmd;
+		xfer.cmdLen = 4;
+	}
+	else {
 
 		cmd[0] = FLASH_CMD_4B_SE;
-        cmd[1] = (addr >> 24) & 0xff;
-        cmd[2] = (addr >> 16) & 0xff;
-        cmd[3] = (addr >> 8) & 0xff;
-        cmd[4] = addr & 0xff;
+		cmd[1] = (addr >> 24) & 0xff;
+		cmd[2] = (addr >> 16) & 0xff;
+		cmd[3] = (addr >> 8) & 0xff;
+		cmd[4] = addr & 0xff;
 
 		xfer.cmd = cmd;
 		xfer.cmdLen = 5;
-    }
-	
+	}
+
 	res = nor_writeEnable(spimctrl, write_enable);
 	if (res < 0) {
 		return res;
@@ -454,7 +453,7 @@ int nor_eraseSector(struct spimctrl *spimctrl, addr_t addr, time_t timeout)
 	uint8_t cmd[5];
 	struct xferOp xfer;
 
-    if((!spimctrl->extendedAddress)) {
+	if ((!spimctrl->extendedAddress)) {
 
 		cmd[0] = FLASH_CMD_BE;
 		cmd[1] = (addr >> 16) & 0xff;
@@ -466,20 +465,20 @@ int nor_eraseSector(struct spimctrl *spimctrl, addr_t addr, time_t timeout)
 			return res;
 		}
 
-        xfer.cmd = cmd;
-	    xfer.cmdLen = 4;
-    }
-    else {
-	
+		xfer.cmd = cmd;
+		xfer.cmdLen = 4;
+	}
+	else {
+
 		cmd[0] = FLASH_CMD_4B_BE;
-        cmd[1] = (addr >> 24) & 0xff;
-        cmd[2] = (addr >> 16) & 0xff;
-        cmd[3] = (addr >> 8) & 0xff;
-        cmd[4] = addr & 0xff;
+		cmd[1] = (addr >> 24) & 0xff;
+		cmd[2] = (addr >> 16) & 0xff;
+		cmd[3] = (addr >> 8) & 0xff;
+		cmd[4] = addr & 0xff;
 
 		xfer.cmd = cmd;
 		xfer.cmdLen = 5;
-    }
+	}
 	res = nor_writeEnable(spimctrl, write_enable);
 	if (res < 0) {
 		return res;
@@ -504,6 +503,8 @@ int nor_pageProgram(struct spimctrl *spimctrl, addr_t addr, const void *src, siz
 	struct xferOp xfer;
 	uint8_t cmd[5];
 	int res = 0;
+
+	uint8_t status = 0;
 
 	if ((!spimctrl->extendedAddress)) {
 
@@ -553,15 +554,15 @@ int nor_pageProgram(struct spimctrl *spimctrl, addr_t addr, const void *src, siz
 
 static ssize_t nor_readCmd(struct spimctrl *spimctrl, addr_t addr, void *data, size_t size)
 {
-    struct xferOp xfer;
-    uint8_t cmd[5];
-    int res = 0;
+	struct xferOp xfer;
+	uint8_t cmd[5];
+	int res = 0;
 
-    if ((!spimctrl->extendedAddress)) {
-        res = nor_validateEar(spimctrl, addr);
-        if (res < 0) {
-            return res;
-        }
+	if ((!spimctrl->extendedAddress)) {
+		res = nor_validateEar(spimctrl, addr);
+		if (res < 0) {
+			return res;
+		}
 
 		cmd[0] = common.readCmd;
 		cmd[1] = (addr >> 16) & 0xff;
@@ -578,15 +579,15 @@ static ssize_t nor_readCmd(struct spimctrl *spimctrl, addr_t addr, void *data, s
 		cmd[3] = (addr >> 8) & 0xff;
 		cmd[4] = addr & 0xff;
 
-        xfer.cmd = cmd;
-        xfer.cmdLen = 5;
-    }
+		xfer.cmd = cmd;
+		xfer.cmdLen = 5;
+	}
 
-    xfer.type = xfer_opRead;
-    xfer.rxData = data;
-    xfer.dataLen = size;
+	xfer.type = xfer_opRead;
+	xfer.rxData = data;
+	xfer.dataLen = size;
 
-    res = spimctrl_xfer(spimctrl, &xfer);
+	res = spimctrl_xfer(spimctrl, &xfer);
 
 	return res < 0 ? res : (ssize_t)size;
 }
@@ -611,8 +612,8 @@ ssize_t nor_readData(struct spimctrl *spimctrl, addr_t addr, void *data, size_t 
 	if (!(spimctrl->extendedAddress)) {
 		if ((addr & 0xff000000) != ((addr + size - 1) & 0xff000000)) {
 			/* If we'd have to change EAR register during read,
-			* read data through command (can be read without EAR change)
-			*/
+			 * read data through command (can be read without EAR change)
+			 */
 			return nor_readCmd(spimctrl, addr, data, size);
 		}
 		else {
@@ -628,21 +629,21 @@ ssize_t nor_readData(struct spimctrl *spimctrl, addr_t addr, void *data, size_t 
 
 static int nor_writeEnhancedVolatileConfReg(struct spimctrl *spimctrl, uint8_t value)
 {
-    int res;
-    struct xferOp xfer;
-    uint8_t cmd;
+	int res;
+	struct xferOp xfer;
+	uint8_t cmd;
 
 	res = nor_writeEnable(spimctrl, write_enable);
 	if (res < 0) {
 		return res;
 	}
 
-    cmd = FLASH_CMD_WRITE_EVCR;
-    xfer.type = xfer_opWrite;
-    xfer.cmd = &cmd;
-    xfer.cmdLen = 1;
-    xfer.txData = &value;
-    xfer.dataLen = 1;
+	cmd = FLASH_CMD_WRITE_EVCR;
+	xfer.type = xfer_opWrite;
+	xfer.cmd = &cmd;
+	xfer.cmdLen = 1;
+	xfer.txData = &value;
+	xfer.dataLen = 1;
 
 	res = spimctrl_xfer(spimctrl, &xfer);
 	if (res < 0) {
@@ -707,18 +708,18 @@ static int nor_readEVCR(struct spimctrl *spimctrl, uint8_t *val)
 	uint8_t rx = 0;
 	const uint8_t cmd = FLASH_CMD_RDEVCR;
 
-    xfer.type = xfer_opRead;
-    xfer.cmd = &cmd;
-    xfer.cmdLen = 1;
-    xfer.rxData = &rx;
-    xfer.dataLen = 1; 
+	xfer.type = xfer_opRead;
+	xfer.cmd = &cmd;
+	xfer.cmdLen = 1;
+	xfer.rxData = &rx;
+	xfer.dataLen = 1;
 
 	res = spimctrl_xfer(spimctrl, &xfer);
 	if (res < 0) {
 		return res;
 	}
 
-    *val = rx;
+	*val = rx;
 
 	return 0;
 }
@@ -734,7 +735,7 @@ static int nor_validateEVCR(struct spimctrl *spimctrl, SPIMode_t spiMode)
 	}
 
 	const uint8_t mask = 0xFFu;
-    uint8_t expectedBits = mask; 
+	uint8_t expectedBits = mask;
 
 	switch (spiMode) {
 		case BSPI_MODE:
@@ -752,15 +753,15 @@ static int nor_validateEVCR(struct spimctrl *spimctrl, SPIMode_t spiMode)
 		case QSPI_MODE:
 			expectedBits &= ~EVCR_QUAD_MASK;
 			expectedBits &= ~EVCR_DQ3_MASK;
-            break;
-        default:
-            return -EINVAL;
-    }
+			break;
+		default:
+			return -EINVAL;
+	}
 
-    if (checkEvcr != expectedBits) {
-        LOG_ERROR("EVCR write mismatch! Got: 0x%02x\n", checkEvcr);
-        return -EIO;
-    }
+	if (checkEvcr != expectedBits) {
+		LOG_ERROR("EVCR write mismatch! Got: 0x%02x\n", checkEvcr);
+		return -EIO;
+	}
 
 	return 0;
 }
@@ -949,11 +950,11 @@ void nor_forceRecoveryToSingleSPI(struct spimctrl *spimctrl)
 	}
 
 	struct xferOp xfer;
-    uint8_t cmd;
-    uint8_t evcr = 0xFF;
+	uint8_t cmd;
+	uint8_t evcr = 0xFF;
 
-    memset(&xfer, 0, sizeof(xfer));
-    xfer.type = xfer_opWrite;
+	memset(&xfer, 0, sizeof(xfer));
+	xfer.type = xfer_opWrite;
 
 	setReadWriteOps(spimctrl, QSPI_MODE);
 	spimctrl_setSpiMode(spimctrl, QSPI_MODE, dummyCycles, common.readCmd, common.pageProgram);
@@ -1036,11 +1037,11 @@ void nor_forceRecoveryToSingleSPI(struct spimctrl *spimctrl)
 		return;
 	}
 
-    xfer.txData = NULL;
-    xfer.dataLen = 0;
+	xfer.txData = NULL;
+	xfer.dataLen = 0;
 	xfer.cmdLen = 1;
 
-    cmd = FLASH_CMD_RSTEN;
+	cmd = FLASH_CMD_RSTEN;
 	xfer.cmd = &cmd;
 	res = spimctrl_xfer(spimctrl, &xfer);
 	if (res < 0) {
@@ -1048,7 +1049,7 @@ void nor_forceRecoveryToSingleSPI(struct spimctrl *spimctrl)
 		return;
 	}
 
-    cmd = FLASH_CMD_RST;
+	cmd = FLASH_CMD_RST;
 	xfer.cmd = &cmd;
 	res = spimctrl_xfer(spimctrl, &xfer);
 	if (res < 0) {
@@ -1062,7 +1063,7 @@ void nor_forceRecoveryToSingleSPI(struct spimctrl *spimctrl)
 		return;
 	}
 
-    usleep(100);
+	usleep(100);
 }
 
 
@@ -1169,11 +1170,11 @@ void nor_printInfo(const struct _storage_devCtx_t *ctx)
 
 	for (size_t i = 0; nor_vendors[i]; ++i) {
 		if ((uint8_t)nor_vendors[i][0] == vendorId) {
-            pVendor = &nor_vendors[i][2];
+			pVendor = &nor_vendors[i][2];
 			break;
 		}
 	}
-	
+
 	(void)printf("gr765-flashdrv: detected %s %s (0x%x)\n", pVendor, ctx->flash_data.sfdp->name, ctx->flash_data.sfdp->jedecId);
 }
 

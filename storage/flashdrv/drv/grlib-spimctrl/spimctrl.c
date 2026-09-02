@@ -25,23 +25,23 @@
 
 /* Configuration register */
 
-#define DCYCLES (0xFUL << 8)
-#define READ_CMD_MASK (0xFFu)
+#define DCYCLES          (0xFUL << 8)
+#define READ_CMD_MASK    (0xFFu)
 #define WRITE_CMD_MASK   (0xFFu << 24)
-#define DSPI (1 << 12)
-#define QSPI (1 << 13)
+#define DSPI             (1 << 12)
+#define QSPI             (1 << 13)
 #define EXTENDED_ADDRESS (1 << 14)
-#define DBYTE (1 << 15)
-#define DOUT (1 << 16)
-#define QOUT (1 << 17)
-#define DIN (1 << 18)
-#define QIN (1 << 19)
-#define XIP (1 << 20)
+#define DBYTE            (1 << 15)
+#define DOUT             (1 << 16)
+#define QOUT             (1 << 17)
+#define DIN              (1 << 18)
+#define QIN              (1 << 19)
+#define XIP              (1 << 20)
 
 /* Control register */
 
 #define USR_CTRL (1 << 0)
-#define EAS (1 << 2)
+#define EAS      (1 << 2)
 #define CHIP_SEL (1 << 3)
 #define CORE_RST (1 << 4)
 
@@ -137,23 +137,23 @@ static int spimctrl_ready(const struct spimctrl *spimctrl)
 
 static void spimctrl_addressMode(struct spimctrl *spimctrl)
 {
-    uint32_t cfg = *(spimctrl->base + flash_cfg);
+	uint32_t cfg = *(spimctrl->base + flash_cfg);
 
-    #if USE_4BYTE_MODE
-		uint8_t readcmd = FLASH_CMD_4B_READ;
-        spimctrl->extendedAddress = 1;
-		cfg &= ~READ_CMD_MASK;
-		cfg |= readcmd;
-        cfg |= EXTENDED_ADDRESS;
-    #else
-		uint8_t readcmd = FLASH_CMD_READ;
-		cfg &= ~READ_CMD_MASK;
-		cfg |= readcmd;
-        spimctrl->extendedAddress = 0;
-        cfg &= ~EXTENDED_ADDRESS;
-    #endif /* USE_4BYTE_MODE */
+#if USE_4BYTE_MODE
+	uint8_t readcmd = FLASH_CMD_4B_READ;
+	spimctrl->extendedAddress = 1;
+	cfg &= ~READ_CMD_MASK;
+	cfg |= readcmd;
+	cfg |= EXTENDED_ADDRESS;
+#else
+	uint8_t readcmd = FLASH_CMD_READ;
+	cfg &= ~READ_CMD_MASK;
+	cfg |= readcmd;
+	spimctrl->extendedAddress = 0;
+	cfg &= ~EXTENDED_ADDRESS;
+#endif /* USE_4BYTE_MODE */
 
-    *(spimctrl->base + flash_cfg) = cfg;
+	*(spimctrl->base + flash_cfg) = cfg;
 }
 
 
@@ -173,7 +173,7 @@ static uint32_t spimctrl_updateReadWriteCmds(struct spimctrl *spimctrl, uint32_t
 	cfg &= ~WRITE_CMD_MASK;
 	cfg |= ((uint32_t)writecmd << 24);
 
-    return cfg;
+	return cfg;
 }
 
 
@@ -229,11 +229,11 @@ void spimctrl_setSpiMode(struct spimctrl *spimctrl, SPIMode_t mode, uint8_t dumm
 
 static void spimctrl_alternateScaler(volatile uint32_t *spimctrlBase)
 {
-	#if ENABLE_ALTERNATE_SCALER
-		*(spimctrlBase + flash_ctrl) |= EAS;
-	#else
-		*(spimctrlBase + flash_ctrl) &= ~EAS;
-	#endif /* ENABLE_ALTERNATE_SCALER */
+#if ENABLE_ALTERNATE_SCALER
+	*(spimctrlBase + flash_ctrl) |= EAS;
+#else
+	*(spimctrlBase + flash_ctrl) &= ~EAS;
+#endif /* ENABLE_ALTERNATE_SCALER */
 }
 
 
@@ -242,10 +242,10 @@ static void spimctrl_read(const struct spimctrl *spimctrl, struct xferOp *op)
 	uint32_t cfg = *(spimctrl->base + flash_cfg);
 	spimctrl_enterUserCtrl(spimctrl->base);
 
-    /* send command */
-    for (size_t i = 0; i < op->cmdLen; i++) {
-        spimctrl_tx(spimctrl->base, op->cmd[i]);
-    }
+	/* send command */
+	for (size_t i = 0; i < op->cmdLen; i++) {
+		spimctrl_tx(spimctrl->base, op->cmd[i]);
+	}
 
 	/* read data */
 	for (size_t i = 0; i < op->dataLen; i++) {
