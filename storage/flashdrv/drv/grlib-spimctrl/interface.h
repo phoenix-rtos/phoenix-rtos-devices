@@ -22,21 +22,21 @@
 
 /* SFDP parameter read */
 
-#define FLASH_CMD_RDSFDP 0x5Au 
+#define FLASH_CMD_RDSFDP 0x5Au
 
 
 typedef enum flashTimeout {
-    pageProgram = 0,
-    eraseChip,
-    eraseSector,
-    maxTimeoutType
+	pageProgram = 0,
+	eraseChip,
+	eraseSector,
+	maxTimeoutType
 } flashTimeout_t;
 
 
 typedef enum segmSize {
-    bufSize,
-    sectSize,
-    maxSegmSize
+	bufSize,
+	sectSize,
+	maxSegmSize
 } segmSize_t;
 
 

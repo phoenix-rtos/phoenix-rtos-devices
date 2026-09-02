@@ -2,7 +2,7 @@
  * Phoenix-RTOS
  *
  * Interface wrapping around CFI and SFDP compatible flash devices.
- * 
+ *
  * TBD: if more standards are supported, a virtual table shall be implemented.
  *
  * Copyright 2026 Phoenix Systems
@@ -156,11 +156,11 @@ static int readSFDP(struct _storage_devCtx_t *ctx)
 	uint8_t cmd[5] = { FLASH_CMD_RDSFDP, 0x00, 0x00, 0x00, 0x00 };
 	uint8_t header[4] = { 0 };
 
-    xfer.type = xfer_opRead;
-    xfer.cmd = cmd;
-    xfer.cmdLen = sizeof(cmd);
-    xfer.rxData = header;
-    xfer.dataLen = sizeof(header);
+	xfer.type = xfer_opRead;
+	xfer.cmd = cmd;
+	xfer.cmdLen = sizeof(cmd);
+	xfer.rxData = header;
+	xfer.dataLen = sizeof(header);
 
 	res = spimctrl_xfer(ctx->spimctrl, &xfer);
 	if (res < 0) {
@@ -201,7 +201,7 @@ int flash_init(struct _storage_devCtx_t *ctx, addr_t flashBase)
 		res = ctx->ops->init(ctx, flashBase);
 	}
 
-    return res;
+	return res;
 }
 
 void flash_destroy(struct _storage_devCtx_t *ctx)
@@ -219,7 +219,7 @@ size_t flash_segmSize(const struct _storage_devCtx_t *ctx, segmSize_t sizeWhat)
 	return ctx->ops->segmSize(ctx, sizeWhat);
 }
 
-const char* flash_name(const struct _storage_devCtx_t *ctx)
+const char *flash_name(const struct _storage_devCtx_t *ctx)
 {
 	return ctx->ops->name(ctx);
 }

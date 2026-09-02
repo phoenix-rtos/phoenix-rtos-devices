@@ -8,7 +8,9 @@
  * Copyright 2026 Phoenix Systems
  * Author: Amelia Waszkowska
  *
- * SPDX-License-Identifier: BSD-3-Clause
+ * This file is part of Phoenix-RTOS.
+ *
+ * %LICENSE%
  */
 
 #ifndef _MICRON_FLASH_CMDS_H_
@@ -23,13 +25,13 @@
 
 /* Write Registers */
 
-#define FLASH_CMD_WRITE_NVCONFREG 0xb1u /* Write Nonvolatile Configuration Register */
+#define FLASH_CMD_WRITE_NVCONFREG 0xB1u /* Write Nonvolatile Configuration Register */
 #define FLASH_CMD_WRITE_VCONFREG  0x81u /* Write Volatile Configuration Register */
 #define FLASH_CMD_WRITE_EVCR      0x61u /* Write Enhanced Volatile Configuration Register */
 
 /* Program Operations */
 
-#define FLASH_CMD_DIN_FP          0xa2u /* Dual Input Fast Program */
+#define FLASH_CMD_DIN_FP          0xA2u /* Dual Input Fast Program */
 #define FLASH_CMD_QIN_FP          0x32u /* Quad Input Fast Program */
 #define FLASH_CMD_EXTENDED_QIN_FP 0x38u /* Extended Quad Input Fast Program */
 
@@ -39,7 +41,7 @@
 
 /* Erase Operations */
 
-#define FLASH_CMD_DE 0xc4u /* Die Erase */
+#define FLASH_CMD_DE 0xC4u /* Die Erase */
 
 
 #endif /* _MICRON_FLASH_CMDS_H_ */
