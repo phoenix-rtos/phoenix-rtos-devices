@@ -173,11 +173,11 @@ void spimctrl_doutSPI(struct spimctrl *spimctrl)
 
 	if (!(spimctrl->extendedAddress)) {
 		readCmd = FLASH_CMD_DOUTPUT_FASTREAD;
-		writeCmd = FLASH_CMD_DIN_FP;
+		writeCmd = FLASH_CMD_PP;
 	}
 	else {
 		readCmd = FLASH_CMD_4B_DOUTPUT_FASTREAD;
-		writeCmd = FLASH_CMD_QIN_FP;
+		writeCmd = FLASH_CMD_4B_PP;
 	}
 
 	cfg = spimctrl_updateReadWriteCmds(spimctrl, cfg, readCmd, writeCmd);
@@ -221,11 +221,11 @@ void spimctrl_qoutSPI(struct spimctrl *spimctrl)
 
 	if (!(spimctrl->extendedAddress)) {
 		readCmd = FLASH_CMD_QOUTPUT_FASTREAD;
-		writeCmd = FLASH_CMD_QIN_FP;
+		writeCmd = FLASH_CMD_PP;
 	}
 	else {
 		readCmd = FLASH_CMD_4B_QOUTPUT_FASTREAD;
-		writeCmd = FLASH_CMD_4B_QIN_FP;
+		writeCmd = FLASH_CMD_4B_PP;
 	}
 
 	cfg = spimctrl_updateReadWriteCmds(spimctrl, cfg, readCmd, writeCmd);

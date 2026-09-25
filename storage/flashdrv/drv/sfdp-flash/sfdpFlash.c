@@ -46,9 +46,6 @@ static const char *nor_vendors[] = {
 };
 /* clang-format on */
 
-// #define CFI_TIMEOUT_MAX_PROGRAM(typical, maximum) ((1u << (typical)) * (1u << (maximum)))
-// #define CFI_TIMEOUT_MAX_ERASE(typical, maximum)   ((1u << (typical)) * (1u << (maximum)) * 1024u)
-// TO DOOOOOO !!!
 
 static const struct nor_info flashInfo[] = {
 	/* Macronix (MXIX) */
@@ -74,21 +71,6 @@ static int nor_readId(struct spimctrl *spimctrl, uint32_t *id)
 {
 	struct xferOp xfer;
 	const uint8_t cmd = FLASH_CMD_RDID;
-
-	xfer.type = xfer_opRead;
-	xfer.cmd = &cmd;
-	xfer.cmdLen = 1;
-	xfer.rxData = (uint8_t *)id;
-	xfer.dataLen = 3;
-
-	return spimctrl_xfer(spimctrl, &xfer);
-}
-
-
-static int nor_readIdMulti(struct spimctrl *spimctrl, uint32_t *id)
-{
-	struct xferOp xfer;
-	const uint8_t cmd = 0xAFu;
 
 	xfer.type = xfer_opRead;
 	xfer.cmd = &cmd;
@@ -646,40 +628,14 @@ static int nor_readEVCR(struct spimctrl *spimctrl, uint8_t *val)
 {
     int res;
     struct xferOp xfer;
-    uint8_t rx[2] = {0};
+    uint8_t rx = 0;
     const uint8_t cmd = FLASH_CMD_RDEVCR; // 0x65
 
     xfer.type = xfer_opRead;
     xfer.cmd = &cmd;
     xfer.cmdLen = 1;
-    xfer.rxData = rx;
-    xfer.dataLen = 2; 
-
-    res = spimctrl_xfer(spimctrl, &xfer);
-    if (res < EOK) {
-        return res;
-    }
-
-    *val = (rx[0] != 0xFF) ? rx[0] : rx[1];
-	printf("read rx %d\n", rx[0]);
-	printf("read rx %d\n", rx[1]);
-
-    return EOK;
-}
-
-
-static int nor_readSR(struct spimctrl *spimctrl, uint8_t *val)
-{
-    int res;
-    struct xferOp xfer;
-    uint8_t rx = 0;
-    const uint8_t cmd = FLASH_CMD_RDSR;
-
-    xfer.type = xfer_opRead;
-    xfer.cmd = &cmd;
-    xfer.cmdLen = 1;
     xfer.rxData = &rx;
-    xfer.dataLen = 2; 
+    xfer.dataLen = 1; 
 
     res = spimctrl_xfer(spimctrl, &xfer);
     if (res < EOK) {
@@ -709,13 +665,14 @@ static int nor_validateEVCR(struct spimctrl *spimctrl, SPIMode_t spiMode)
     {
         case BSPI:
 			break;
-        case DOUT:
-			break;
-        case QOUT:
+		case DOUT:
+			expectedBits &= ~EVCR_DQ3_MASK;
+            break;	
+		case DSPI:
+            expectedBits &= ~EVCR_DUAL_MASK;
 			expectedBits &= ~EVCR_DQ3_MASK;
             break;
-        case DSPI:
-            expectedBits &= ~EVCR_DUAL_MASK;
+        case QOUT:
 			expectedBits &= ~EVCR_DQ3_MASK;
             break;
         case QSPI:
@@ -747,13 +704,14 @@ static int nor_enterSPIMode(struct spimctrl *spimctrl, SPIMode_t spiMode)
     {
         case BSPI:
 			break;
-        case DOUT:
-			break;
-        case QOUT:
+		case DOUT:
+			evcr &= ~EVCR_DQ3_MASK;
+            break;		
+		case DSPI:
+            evcr &= ~EVCR_DUAL_MASK;
 			evcr &= ~EVCR_DQ3_MASK;
             break;
-        case DSPI:
-            evcr &= ~EVCR_DUAL_MASK;
+        case QOUT:
 			evcr &= ~EVCR_DQ3_MASK;
             break;
         case QSPI:
@@ -777,9 +735,6 @@ static int nor_enterSPIMode(struct spimctrl *spimctrl, SPIMode_t spiMode)
 
 int nor_selSPIMode(struct spimctrl *spimctrl, SPIMode_t spiMode)
 {
-	uint8_t checkEvcr = 0;
-	uint8_t checkSr = 0;
-
 	int res;
 	res = nor_enterSPIMode(spimctrl, spiMode);
 	if (res < EOK) {
@@ -793,42 +748,26 @@ int nor_selSPIMode(struct spimctrl *spimctrl, SPIMode_t spiMode)
 			PAGE_PROGRAM = FLASH_CMD_PP; PAGE_PROGRAM_4BYTE = FLASH_CMD_4B_PP;
 			spimctrl_oneSPI(spimctrl);
 
-			res = EOK;
 			break;
-
 		case DOUT:
 			READ_CMD = FLASH_CMD_DOUTPUT_FASTREAD; READ_4BYTE_CMD = FLASH_CMD_4B_DOUTPUT_FASTREAD;
-			PAGE_PROGRAM = FLASH_CMD_DIN_FP; PAGE_PROGRAM_4BYTE = FLASH_CMD_DIN_FP;	
-			LOG_ERROR("No Dual Input FastProgram in 4 Byte Address mode. May fail. \n");
-			spimctrl_doutSPI(spimctrl);
+			PAGE_PROGRAM = FLASH_CMD_PP; PAGE_PROGRAM_4BYTE = FLASH_CMD_4B_PP;
+			spimctrl_oneSPI(spimctrl);
 
-			res = EOK;
-			break;
+			break;		
 
 		case DSPI:
 			READ_CMD = FLASH_CMD_DIO_FASTREAD; READ_4BYTE_CMD = FLASH_CMD_4B_DIO_FASTREAD;
 			PAGE_PROGRAM = FLASH_CMD_DIN_FP; PAGE_PROGRAM_4BYTE = FLASH_CMD_4B_PP;
 			spimctrl_dSPI(spimctrl);
 
-			nor_readSR(spimctrl, &checkSr);
-			nor_readEVCR(spimctrl, &checkEvcr);
-
-			printf("(Remove later) EVCR: 0x%02x\n", checkEvcr);
-			printf("(Remove later) SR: 0x%02x\n", checkSr);
-
-			uint32_t jedecId = 0;
-			nor_readIdMulti(spimctrl, &jedecId);
-			printf("id %d\n", jedecId);
-
-			res = EOK;
 			break;
 
 		case QOUT:
 			READ_CMD = FLASH_CMD_QOUTPUT_FASTREAD; READ_4BYTE_CMD = FLASH_CMD_4B_QOUTPUT_FASTREAD;
-			PAGE_PROGRAM = FLASH_CMD_QIN_FP; PAGE_PROGRAM_4BYTE = FLASH_CMD_4B_QIN_FP;
+			PAGE_PROGRAM = FLASH_CMD_PP; PAGE_PROGRAM_4BYTE = FLASH_CMD_4B_PP;
 			spimctrl_qoutSPI(spimctrl);
 
-			res = EOK;
 			break;
 
 		case QSPI:
@@ -836,22 +775,12 @@ int nor_selSPIMode(struct spimctrl *spimctrl, SPIMode_t spiMode)
 			PAGE_PROGRAM = FLASH_CMD_EXTENDED_QIN_FP; PAGE_PROGRAM_4BYTE = FLASH_CMD_4B_EXTENDED_QIN_FP;			
 			spimctrl_qSPI(spimctrl);
 
-			nor_readSR(spimctrl, &checkSr);
-			nor_readEVCR(spimctrl, &checkEvcr);
-
-			printf("(Remove later) EVCR: 0x%02x\n", checkEvcr);
-			printf("(Remove later) SR: 0x%02x\n", checkSr);
-
-
-			jedecId = 0;
-			nor_readIdMulti(spimctrl, &jedecId);
-			printf("id %d\n", jedecId);
-			res = EOK;
 			break;
 		
 		default:
 			LOG_ERROR("No such SPI mode \n");
 			res = -EINVAL;
+			
 			break;
 	}
 
@@ -899,6 +828,20 @@ void nor_forceRecoveryToSingleSPI(struct spimctrl *spimctrl)
     spimctrl_xfer(spimctrl, &xfer);
 
     spimctrl_oneSPI(spimctrl);
+
+	cmd = FLASH_CMD_WREN;
+    xfer.cmd = &cmd;
+    xfer.cmdLen = 1;
+    xfer.txData = NULL;
+    xfer.dataLen = 0;
+    spimctrl_xfer(spimctrl, &xfer);
+
+    cmd = FLASH_CMD_WRITE_EVCR;
+    xfer.cmd = &cmd;
+    xfer.cmdLen = 1;
+    xfer.txData = &evcr;
+    xfer.dataLen = 1;
+    spimctrl_xfer(spimctrl, &xfer);
 
     xfer.txData = NULL;
     xfer.dataLen = 0;
@@ -978,8 +921,6 @@ void nor_printInfo(const struct _storage_devCtx_t *ctx)
 int nor_flash_init(struct _storage_devCtx_t *ctx, addr_t flashBase)
 {
 	int res;
-
-	//nor_forceRecoveryToSingleSPI(ctx->spimctrl);
 
 	res = nor_probe(ctx);
 	if (res != EOK) {
