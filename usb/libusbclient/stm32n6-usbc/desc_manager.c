@@ -332,6 +332,18 @@ static void desc_reqGetStatus(void)
 }
 
 
+static void desc_reqGetIface(void)
+{
+	/*
+	 * one u8 value equal to the alternate setting (right now only 0)
+	 * (extended to 4 bytes because data is read in 4 byte chunks)
+	 */
+	static uint8_t getIfaceResp[] = { 0x00, 0x00, 0x00, 0x00 };
+	desc_common.dc->ep0State = USBD_EP0_DATA_IN;
+	clbc_epTransmit(0, getIfaceResp, 1U);
+}
+
+
 int desc_setup(const usb_setup_packet_t *setup)
 {
 	int res = EOK;
@@ -357,8 +369,11 @@ int desc_setup(const usb_setup_packet_t *setup)
 				desc_reqGetStatus();
 				break;
 
-			case REQ_CLEAR_FEATURE:
 			case REQ_GET_INTERFACE:
+				desc_reqGetIface();
+				break;
+
+			case REQ_CLEAR_FEATURE:
 			case REQ_SET_INTERFACE:
 			case REQ_SET_FEATURE:
 			case REQ_SET_DESCRIPTOR:
