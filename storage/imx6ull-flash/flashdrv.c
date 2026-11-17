@@ -207,7 +207,7 @@ struct {
 	volatile uint32_t *dma;
 	volatile uint32_t *mux;
 
-	handle_t mutex, wait_mutex, bch_cond, dma_cond;
+	handle_t mutex, bch_cond, dma_cond;
 	handle_t intbch, intdma, intgpmi;
 	unsigned rawmetasz; /* user metadata + ECC16 metadata bytes */
 
@@ -674,10 +674,8 @@ int flashdrv_reset(flashdrv_dma_t *dma, int chip)
 	flashdrv_common.result = 1;
 	dma_run((dma_t *)dma->first, channel);
 
-	mutexLock(flashdrv_common.wait_mutex);
 	while (flashdrv_common.result > 0)
-		condWait(flashdrv_common.dma_cond, flashdrv_common.wait_mutex, 0);
-	mutexUnlock(flashdrv_common.wait_mutex);
+		interrupt_queueWait(flashdrv_common.dma_cond, 0);
 
 	err = flashdrv_common.result;
 	mutexUnlock(flashdrv_common.mutex);
@@ -706,10 +704,8 @@ static int flashdrv_readid(flashdrv_dma_t *dma, int chip, flash_id_t *flash_id)
 	flashdrv_common.result = 1;
 	dma_run((dma_t *)dma->first, channel);
 
-	mutexLock(flashdrv_common.wait_mutex);
 	while (flashdrv_common.result > 0)
-		condWait(flashdrv_common.dma_cond, flashdrv_common.wait_mutex, 0);
-	mutexUnlock(flashdrv_common.wait_mutex);
+		interrupt_queueWait(flashdrv_common.dma_cond, 0);
 
 	err = flashdrv_common.result;
 	mutexUnlock(flashdrv_common.mutex);
@@ -772,10 +768,8 @@ int flashdrv_write(flashdrv_dma_t *dma, uint32_t paddr, void *data, char *aux)
 	flashdrv_common.result = 1;
 	dma_run((dma_t *)dma->first, channel);
 
-	mutexLock(flashdrv_common.wait_mutex);
 	while (flashdrv_common.result > 0)
-		condWait(flashdrv_common.dma_cond, flashdrv_common.wait_mutex, 0);
-	mutexUnlock(flashdrv_common.wait_mutex);
+		interrupt_queueWait(flashdrv_common.dma_cond, 0);
 
 	err = flashdrv_common.result;
 
@@ -827,13 +821,11 @@ int flashdrv_read(flashdrv_dma_t *dma, uint32_t paddr, void *data, flashdrv_meta
 	flashdrv_common.bch_done = 0;
 	dma_run((dma_t *)dma->first, channel);
 
-	mutexLock(flashdrv_common.wait_mutex);
 	while (!flashdrv_common.bch_done)
-		condWait(flashdrv_common.bch_cond, flashdrv_common.wait_mutex, 0);
+		interrupt_queueWait(flashdrv_common.bch_cond, 0);
 
 	while (flashdrv_common.result > 0)
-		condWait(flashdrv_common.dma_cond, flashdrv_common.wait_mutex, 0);
-	mutexUnlock(flashdrv_common.wait_mutex);
+		interrupt_queueWait(flashdrv_common.dma_cond, 0);
 
 	result = flashdrv_common.bch_status;
 	mutexUnlock(flashdrv_common.mutex);
@@ -863,10 +855,8 @@ int flashdrv_erase(flashdrv_dma_t *dma, uint32_t paddr)
 	flashdrv_common.result = 1;
 	dma_run((dma_t *)dma->first, channel);
 
-	mutexLock(flashdrv_common.wait_mutex);
 	while (flashdrv_common.result > 0)
-		condWait(flashdrv_common.dma_cond, flashdrv_common.wait_mutex, 0);
-	mutexUnlock(flashdrv_common.wait_mutex);
+		interrupt_queueWait(flashdrv_common.dma_cond, 0);
 
 	result = flashdrv_common.result;
 	mutexUnlock(flashdrv_common.mutex);
@@ -900,10 +890,8 @@ int flashdrv_writeraw(flashdrv_dma_t *dma, uint32_t paddr, void *data, int sz)
 	flashdrv_common.result = 1;
 	dma_run((dma_t *)dma->first, channel);
 
-	mutexLock(flashdrv_common.wait_mutex);
 	while (flashdrv_common.result > 0)
-		condWait(flashdrv_common.dma_cond, flashdrv_common.wait_mutex, 0);
-	mutexUnlock(flashdrv_common.wait_mutex);
+		interrupt_queueWait(flashdrv_common.dma_cond, 0);
 
 	err = flashdrv_common.result;
 	mutexUnlock(flashdrv_common.mutex);
@@ -938,10 +926,8 @@ int flashdrv_readraw(flashdrv_dma_t *dma, uint32_t paddr, void *data, int sz)
 	flashdrv_common.result = 1;
 	dma_run((dma_t *)dma->first, channel);
 
-	mutexLock(flashdrv_common.wait_mutex);
 	while (flashdrv_common.result > 0)
-		condWait(flashdrv_common.dma_cond, flashdrv_common.wait_mutex, 0);
-	mutexUnlock(flashdrv_common.wait_mutex);
+		interrupt_queueWait(flashdrv_common.dma_cond, 0);
 
 	err = flashdrv_common.result;
 	mutexUnlock(flashdrv_common.mutex);
@@ -981,10 +967,8 @@ int flashdrv_isbad(flashdrv_dma_t *dma, uint32_t paddr)
 	flashdrv_common.result = 1;
 	dma_run((dma_t *)dma->first, channel);
 
-	mutexLock(flashdrv_common.wait_mutex);
 	while (flashdrv_common.result > 0)
-		condWait(flashdrv_common.dma_cond, flashdrv_common.wait_mutex, 0);
-	mutexUnlock(flashdrv_common.wait_mutex);
+		interrupt_queueWait(flashdrv_common.dma_cond, 0);
 
 	isbad = flashdrv_common.result;
 	if (isbad < 0)
@@ -1031,10 +1015,8 @@ int flashdrv_markbad(flashdrv_dma_t *dma, uint32_t paddr)
 	flashdrv_common.result = 1;
 	dma_run((dma_t *)dma->first, channel);
 
-	mutexLock(flashdrv_common.wait_mutex);
 	while (flashdrv_common.result > 0)
-		condWait(flashdrv_common.dma_cond, flashdrv_common.wait_mutex, 0);
-	mutexUnlock(flashdrv_common.wait_mutex);
+		interrupt_queueWait(flashdrv_common.dma_cond, 0);
 
 	err = flashdrv_common.result;
 	mutexUnlock(flashdrv_common.mutex);
@@ -1139,10 +1121,10 @@ void flashdrv_init(void)
 
 	flashdrv_common.dma_cond = flashdrv_common.bch_cond = flashdrv_common.mutex = 0;
 
-	condCreate(&flashdrv_common.bch_cond);
-	condCreate(&flashdrv_common.dma_cond);
+	/* Interrupts are awaited with the mutex held, the wake-up of a handler that ran before the wait is kept */
+	interrupt_queueCreate(&flashdrv_common.bch_cond, PH_CLOCK_RELATIVE);
+	interrupt_queueCreate(&flashdrv_common.dma_cond, PH_CLOCK_RELATIVE);
 	mutexCreate(&flashdrv_common.mutex);
-	mutexCreate(&flashdrv_common.wait_mutex);
 
 	flashdrv_setDevClock(pctl_clk_apbhdma, 3);
 	flashdrv_setDevClock(pctl_clk_rawnand_u_gpmi_input_apb, 3);
