@@ -319,6 +319,19 @@ static void desc_ReqGetDescriptor(const usb_setup_packet_t *setup)
 }
 
 
+static void desc_reqGetStatus(void)
+{
+	/*
+	 * one u16 value (extended to 4 bytes because data is read in 4 byte chunks)
+	 * bit 0: self-powered (no)
+	 * bit 1: remote wakeup (disabled)
+	 */
+	static uint8_t getStatusResp[] = { 0x00, 0x00, 0x00, 0x00 };
+	desc_common.dc->ep0State = USBD_EP0_DATA_IN;
+	clbc_epTransmit(0, getStatusResp, 2U);
+}
+
+
 int desc_setup(const usb_setup_packet_t *setup)
 {
 	int res = EOK;
@@ -340,8 +353,11 @@ int desc_setup(const usb_setup_packet_t *setup)
 				desc_ReqGetDescriptor(setup);
 				break;
 
-			case REQ_CLEAR_FEATURE:
 			case REQ_GET_STATUS:
+				desc_reqGetStatus();
+				break;
+
+			case REQ_CLEAR_FEATURE:
 			case REQ_GET_INTERFACE:
 			case REQ_SET_INTERFACE:
 			case REQ_SET_FEATURE:
