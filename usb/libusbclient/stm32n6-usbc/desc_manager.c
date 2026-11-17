@@ -373,8 +373,19 @@ int desc_setup(const usb_setup_packet_t *setup)
 				desc_reqGetIface();
 				break;
 
-			case REQ_CLEAR_FEATURE:
 			case REQ_SET_INTERFACE:
+				if (setup->wValue == 0U) {
+					/* send ZLP to ack */
+					desc_common.dc->ep0State = USBD_EP0_DATA_IN;
+					clbc_epTransmit(0U, NULL, 0U);
+				}
+				else {
+					/* stall unknown interfaces */
+					clbc_epStall(&desc_common.data->endpts[0]);
+				}
+				break;
+
+			case REQ_CLEAR_FEATURE:
 			case REQ_SET_FEATURE:
 			case REQ_SET_DESCRIPTOR:
 			case REQ_SYNCH_FRAME:
