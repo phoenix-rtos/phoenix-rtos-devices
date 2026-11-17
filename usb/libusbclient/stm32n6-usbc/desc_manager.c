@@ -373,8 +373,13 @@ int desc_setup(const usb_setup_packet_t *setup)
 				desc_reqGetIface();
 				break;
 
-			case REQ_CLEAR_FEATURE:
 			case REQ_SET_INTERFACE:
+				desc_common.dc->ep0State = USBD_EP0_STALL;
+				clbc_epStall(&desc_common.data->endpts[0]);
+				res = -1;
+				break;
+
+			case REQ_CLEAR_FEATURE:
 			case REQ_SET_FEATURE:
 			case REQ_SET_DESCRIPTOR:
 			case REQ_SYNCH_FRAME:
