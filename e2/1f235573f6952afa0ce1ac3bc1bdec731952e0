@@ -1,0 +1,23 @@
+storage/flashdrv/drv/grlib-ftmctrl/flashdrv.c
+  s_03a5a2571f2f9f::t_683b77faadb4d7 86-88,165-167
+storage/flashdrv/drv/grlib-spimctrl/flashdrv.c
+  s_03a5a2571f2f9f::t_360f6e1868e2fa 87-89,165-167
+storage/zynq7000-sdcard/sdstorage_dev.c
+  s_03a5a2571f2f9f::t_f2910ea113e7b5 213-214,217,225-226,229
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e21f235573f6952afa0ce1ac3bc1bdec731952e0",
+  "prompts": {},
+  "sessions": {
+    "s_03a5a2571f2f9f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7f07ec87-ac58-4a97-a86b-cb13c98f7bc4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Marek Białowąs <marek.bialowas@phoenix-rtos.com>"
+    }
+  }
+}
