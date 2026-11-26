@@ -30,18 +30,7 @@
 #endif
 
 #include "libgrspw.h"
-
 #include <time.h>
-#include <sys/time.h>
-
-
-static inline uint64_t get_time_us(void)
-{
-	struct timespec ts;
-
-	clock_gettime(CLOCK_MONOTONIC, &ts);
-	return (uint64_t)ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
-}
 
 
 #define TRACE_ENABLE 0
@@ -174,7 +163,7 @@ static inline uint64_t get_time_us(void)
 #define TX_DESC_HDR_LEN (0xffU)
 #define TX_DESC_USR_MSK (TX_DESC_DCRC | TX_DESC_HCRC | TX_DESC_NON_CRC | TX_DESC_HDR_LEN)
 
-#define TX_IRQ_EACH_PACKET 1
+#define TX_IRQ_EACH_PACKET 0
 
 
 /* Auxiliary functions */
@@ -245,18 +234,18 @@ static inline size_t spw_txMsgToPacket(const uint8_t *buf, spw_txPacket_t *packe
 
 static inline void spw_fastCopy(uint8_t *dst, const volatile uint8_t *src, size_t len)
 {
-    size_t i = 0;
-    const volatile uint64_t *src64 = (const volatile uint64_t *)src;
+	size_t i = 0;
+	const volatile uint64_t *src64 = (const volatile uint64_t *)src;
 
-    for (size_t c = 0; c < len / 8; c++) {
-        uint64_t word = src64[c];
-        memcpy(dst + i, &word, 8);
-        i += 8;
-    }
+	for (size_t c = 0; c < len / 8; c++) {
+		uint64_t word = src64[c];
+		memcpy(dst + i, &word, 8);
+		i += 8;
+	}
 
-    for (; i < len; i++) {
-        dst[i] = src[i];
-    }
+	for (; i < len; i++) {
+		dst[i] = src[i];
+	}
 }
 
 
@@ -306,98 +295,102 @@ __attribute__((section(".interrupt"))) static int spw_irqHandler(unsigned int n,
 
 int spw_transmit(spw_dev_t *dev, const uint8_t *buf, size_t bufsz, const spw_tx_t *tx)
 {
-    if ((buf == NULL) || (bufsz < SPW_TX_MIN_BUFSZ)) {
-        return -EINVAL;
-    }
+	if ((buf == NULL) || (bufsz < SPW_TX_MIN_BUFSZ)) {
+		return -EINVAL;
+	}
 
-    if ((!tx->async && (tx->nPackets > SPW_TX_DESC_CNT)) || tx->nPackets == 0) {
-        return -EINVAL;
-    }
+	if ((!tx->async && (tx->nPackets > SPW_TX_DESC_CNT)) || tx->nPackets == 0) {
+		return -EINVAL;
+	}
 
-    (void)mutexLock(dev->txLock);
+	(void)mutexLock(dev->txLock);
 
-    TRACE("nPackets: %zu", tx->nPackets);
+	TRACE("nPackets: %zu", tx->nPackets);
 
-    /* Setup descriptors */
-    size_t firstDesc = dev->lastTxDesc;
-    for (size_t cnt = 0; cnt < tx->nPackets; cnt++) {
+	/* Setup descriptors */
+	size_t firstDesc = dev->lastTxDesc;
+	for (size_t cnt = 0; cnt < tx->nPackets; cnt++) {
 		for (;;) {
 			size_t free = dev->txDescFree;
-            if (free > 0) {
-                dev->txDescFree--;
+			if (free > 0) {
+				dev->txDescFree--;
 				break;
-            }
-            (void)interrupt_queueWait(dev->cond, 100);
+			}
+			(void)interrupt_queueWait(dev->cond, 100);
 		}
-        volatile spw_txDesc_t *desc = &dev->txDesc[dev->lastTxDesc];
-		
-        spw_txPacket_t packet;
-        buf += spw_txMsgToPacket(buf, &packet);
+		volatile spw_txDesc_t *desc = &dev->txDesc[dev->lastTxDesc];
 
-		#if defined(TX_IRQ_EACH_PACKET) && (TX_IRQ_EACH_PACKET == 1)
-			desc->ctrl = (packet.flags & TX_DESC_USR_MSK) | TX_DESC_IE;
-			if (dev->lastTxDesc == SPW_TX_DESC_CNT - 1) {
-				/* Wrap around */
-				desc->ctrl |= TX_DESC_WR;
-			}
-		#else
-			uint32_t ie = ((cnt == tx->nPackets - 1) || (((cnt + 1) % (SPW_TX_DESC_CNT / 2)) == 0)) ? TX_DESC_IE : 0;
-			desc->ctrl = (packet.flags & TX_DESC_USR_MSK) | ie;
+		spw_txPacket_t packet;
+		buf += spw_txMsgToPacket(buf, &packet);
 
-			if (dev->lastTxDesc == SPW_TX_DESC_CNT - 1) {
-				desc->ctrl |= TX_DESC_WR;
-			}
-		#endif
+#if defined(TX_IRQ_EACH_PACKET) && (TX_IRQ_EACH_PACKET == 1)
+		desc->ctrl = (packet.flags & TX_DESC_USR_MSK) | TX_DESC_IE;
+		if (dev->lastTxDesc == SPW_TX_DESC_CNT - 1) {
+			/* Wrap around */
+			desc->ctrl |= TX_DESC_WR;
+		}
+#else
+		uint32_t ie = ((cnt == tx->nPackets - 1) || (((cnt + 1) % (SPW_TX_DESC_CNT / 2)) == 0)) ? TX_DESC_IE : 0;
+		desc->ctrl = (packet.flags & TX_DESC_USR_MSK) | ie;
 
-        uint8_t hdrLen = packet.flags & TX_DESC_HDR_LEN;
+		if (dev->lastTxDesc == SPW_TX_DESC_CNT - 1) {
+			desc->ctrl |= TX_DESC_WR;
+		}
+#endif
+
+		uint8_t hdrLen = packet.flags & TX_DESC_HDR_LEN;
 		void *txBuff = (void *)dev->txBuff[dev->lastTxDesc];
-				
-        memcpy((char *)txBuff, packet.hdr, hdrLen);
-        memcpy((char *)txBuff + hdrLen, packet.data, packet.dataLen);
 
-        uintptr_t pa = dev->txBuffPa[dev->lastTxDesc];
-		
-        if (((pa & ~SPW_ADDR_MASK) != 0) || (((pa + hdrLen) & ~SPW_ADDR_MASK) != 0)) {
-            LOG_ERROR("DMA addr 0x%" PRIxPTR " exceeds 32-bit limit", pa);
-            dev->txDescFree++;
-            (void)mutexUnlock(dev->txLock);
-            return -EINVAL;
-        }
-        desc->hdrAddr = pa;
-        desc->dataAddr = pa + hdrLen;
-        desc->packetLen = packet.dataLen;
+		memcpy((char *)txBuff, packet.hdr, hdrLen);
+		memcpy((char *)txBuff + hdrLen, packet.data, packet.dataLen);
 
-        /* Everything is set up, enable descriptor */
-        desc->ctrl |= TX_DESC_EN;
+		uintptr_t pa = dev->txBuffPa[dev->lastTxDesc];
 
-		
-        /* Start transmission */
-        dev->lastTxDesc = (dev->lastTxDesc + 1) % SPW_TX_DESC_CNT;
+		if (((pa & ~SPW_ADDR_MASK) != 0) || (((pa + hdrLen) & ~SPW_ADDR_MASK) != 0)) {
+			LOG_ERROR("DMA addr 0x%" PRIxPTR " exceeds 32-bit limit", pa);
+			dev->txDescFree++;
+			(void)mutexUnlock(dev->txLock);
+			return -EINVAL;
+		}
+		desc->hdrAddr = pa;
+		desc->dataAddr = pa + hdrLen;
+		desc->packetLen = packet.dataLen;
 
-		#if defined(TX_IRQ_EACH_PACKET) && (TX_IRQ_EACH_PACKET == 1)
+		/* Everything is set up, enable descriptor */
+		memoryBarrier();
+		desc->ctrl |= TX_DESC_EN;
+
+		/* Start transmission */
+		dev->lastTxDesc = (dev->lastTxDesc + 1) % SPW_TX_DESC_CNT;
+
+#if defined(TX_IRQ_EACH_PACKET) && (TX_IRQ_EACH_PACKET == 1)
+		dev->vbase[DMA_CTRL] |= DMA_CTRL_TE;
+#else
+		if (ie != 0) {
+			memoryBarrier();
+			TRACE_CALL(trace_log, "transmission start", 0);
 			dev->vbase[DMA_CTRL] |= DMA_CTRL_TE;
-		#else
-			if (ie != 0) {
-				memoryBarrier();
-				TRACE_CALL(trace_log, "transmission start", 0);
-				dev->vbase[DMA_CTRL] |= DMA_CTRL_TE;
+		}
+#endif
+	}
+
+	if (!tx->async) {
+		/* Wait for transmission to finish */
+		for (size_t i = 0; i < tx->nPackets; i++) {
+			volatile spw_txDesc_t *d = &dev->txDesc[(firstDesc + i) % SPW_TX_DESC_CNT];
+			while ((d->ctrl & TX_DESC_EN) != 0) {
+				if (interrupt_queueWait(dev->cond, 200000) == -ETIME) {
+					LOG_ERROR("TX timeout on descriptor %zu", (firstDesc + i) % SPW_TX_DESC_CNT);
+					(void)mutexUnlock(dev->txLock);
+					return -ETIME;
+				}
 			}
-		#endif
-    }
+		}
+	}
 
-    if (!tx->async) {
-        /* Wait for transmission to finish */
-        for (size_t i = 0; i < tx->nPackets; i++) {
-            volatile spw_txDesc_t *d = &dev->txDesc[(firstDesc + i) % SPW_TX_DESC_CNT];
-            while ((d->ctrl & TX_DESC_EN) != 0) {
-                (void)interrupt_queueWait(dev->cond, 200000);
-            }
-        }
-    }
-
-    TRACE("Packets set up");
-    (void)mutexUnlock(dev->txLock);
-    return tx->nPackets;
+	TRACE("Packets set up");
+	(void)mutexUnlock(dev->txLock);
+	return tx->nPackets;
 }
 
 
@@ -447,6 +440,7 @@ int spw_rxConfigure(spw_dev_t *dev, size_t *firstDesc, const size_t nPackets)
 
 	*firstDesc = (dev->nextRxDesc + SPW_RX_DESC_CNT - nPackets) % SPW_RX_DESC_CNT;
 
+	memoryBarrier();
 	/* Enable receiver */
 	dev->vbase[DMA_CTRL] |= (DMA_CTRL_RE | DMA_CTRL_RD);
 
@@ -480,8 +474,8 @@ int spw_rxRead(spw_dev_t *dev, uint8_t *buf, size_t bufsz, size_t *readCnt, cons
 	while ((firstDesc < lastDesc) || wrapped) {
 
 		uint32_t ctrl = dev->rxDesc[firstDesc].ctrl;
-        if ((ctrl & RX_DESC_EN) == 0) {
-            uint32_t flags = ctrl & RX_DESC_USR_MSK;
+		if ((ctrl & RX_DESC_EN) == 0) {
+			uint32_t flags = ctrl & RX_DESC_USR_MSK;
 
 			size_t rxLen = flags & RX_DESC_LEN;
 			if ((rxLen + SPW_RX_MIN_BUFSZ) > bufsz) {
@@ -501,18 +495,23 @@ int spw_rxRead(spw_dev_t *dev, uint8_t *buf, size_t bufsz, size_t *readCnt, cons
 			bufsz -= rxLen;
 			cnt++;
 		}
-		else {	
+		else {
 			condSignal(dev->rxAckCond);
 
-            (void)mutexUnlock(dev->rxLock);
-            int waitErr = interrupt_queueWait(dev->cond, timeoutUs);
-            (void)mutexLock(dev->rxLock);
+			(void)mutexUnlock(dev->rxLock);
+			int waitErr = interrupt_queueWait(dev->cond, timeoutUs);
+			(void)mutexLock(dev->rxLock);
 
-            if (waitErr == -ETIME) {
-				LOG("packet: %zu timeout: %uus", firstDesc, timeoutUs);
-                if ((dev->rxDesc[firstDesc].ctrl & RX_DESC_EN) == 0) {
-                    continue;
-                }
+			if (waitErr == -ETIME) {
+				LOG("packet: %zu timeout: %uus | DMA_CTRL=0x%08x DMA_RX_DESC=0x%08x (pa=0x%08x) SPW_STATUS=0x%08x",
+						firstDesc, timeoutUs,
+						dev->vbase[DMA_CTRL],
+						dev->vbase[DMA_RX_DESC],
+						(uint32_t)(dev->rxDescPa + firstDesc * sizeof(spw_rxDesc_t)),
+						dev->vbase[SPW_STATUS]);
+				if ((dev->rxDesc[firstDesc].ctrl & RX_DESC_EN) == 0) {
+					continue;
+				}
 
 				dev->vbase[DMA_CTRL] &= ~DMA_CTRL_RE;
 
@@ -821,7 +820,10 @@ int spw_initDev(unsigned int instance, spw_dev_t *spwdev)
 
 	(void)interrupt(dev.irqn, spw_irqHandler, spwdev, spwdev->cond, NULL);
 
-	mapToPhysicalAddr(spwdev);
+	if (mapToPhysicalAddr(spwdev) < 0) {
+		spw_cleanupResources(spwdev);
+		return -1;
+	}
 
 	if (spw_defaultConfig(spwdev) < 0) {
 		spw_cleanupResources(spwdev);

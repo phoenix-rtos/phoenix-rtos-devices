@@ -119,12 +119,12 @@ int spwsrv_createDevs(oid_t *oid)
 /* Get Device */
 spw_dev_t *spwsrv_getDev(int devId)
 {
-    int idx = devId - id_spw0;
-    if ((idx < 0) || (idx >= SPW_CNT)) {
+	int idx = devId - id_spw0;
+	if ((idx < 0) || (idx >= SPW_CNT)) {
 		printf("No dev \n");
-        return NULL;
-    }
-    return &common.dev[idx];
+		return NULL;
+	}
+	return &common.dev[idx];
 }
 
 

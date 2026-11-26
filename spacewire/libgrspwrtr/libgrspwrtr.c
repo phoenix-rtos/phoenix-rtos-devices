@@ -649,8 +649,9 @@ int spwrtr_init(spwrtr_dev_t *rtrDev, unsigned int n)
 	/* Set IDIV for 10 Mbit/s link initialization */
 	rtrDev->regs->idiv = SPWRTR_IDIV;
 
-	spwrtr_portStart(rtrDev, 1, 50000000);
-	spwrtr_portStart(rtrDev, 2, 50000000);
+	for (uint8_t port = 1; port <= rtrDev->nSpwPorts; port++) {
+		spwrtr_portStart(rtrDev, port, 50000000);
+	}
 
 	const uint32_t ver = rtrDev->regs->ver;
 	LOG("grspwrouter %u @0x%" PRIxPTR ": ver %" PRIu32 ".%" PRIu32 " id %" PRIu32 ", ports: spw %u (1..%u), amba %u (%u..%u), fifo %u%s",

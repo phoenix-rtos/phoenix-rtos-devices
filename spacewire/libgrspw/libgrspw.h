@@ -208,9 +208,6 @@ static inline size_t spw_deserializeRxMsg(const uint8_t *buf, spw_rxPacket_t *pa
 }
 
 
-void spw_getDiagTimers(uint64_t *memcpyUs, uint64_t *wait1);
-
-
 int spw_transmit(spw_dev_t *dev, const uint8_t *buf, size_t bufsz, const spw_tx_t *tx);
 
 
