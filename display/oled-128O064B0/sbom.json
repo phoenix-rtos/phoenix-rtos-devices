@@ -1,0 +1,44 @@
+{
+	"bomFormat": "CycloneDX",
+	"specVersion": "1.6",
+	"version": 1,
+	"metadata": {
+		"component": {
+			"type": "application",
+			"name": "oled-128O064B0",
+			"description": "OLED display driver for Phoenix-RTOS"
+		}
+	},
+	"components": [
+		{
+			"type": "data",
+			"bom-ref": "oled-font-5x7",
+			"name": "oled-font-5x7",
+			"description": "5x7 OLED font",
+			"supplier": {
+				"name": "Suz Hinton",
+				"url": [
+					"https://github.com/noopkat/oled-font-5x7"
+				]
+			},
+			"licenses": [
+				{
+					"license": {
+						"id": "MIT"
+					}
+				}
+			],
+			"purl": "pkg:github/noopkat/oled-font-5x7",
+			"properties": [
+				{
+					"name": "source",
+					"value": "fonts/5x7.c (font data)"
+				},
+				{
+					"name": "note",
+					"value": "Version unknown."
+				}
+			]
+		}
+	]
+}

@@ -1,0 +1,41 @@
+{
+	"bomFormat": "CycloneDX",
+	"specVersion": "1.6",
+	"version": 1,
+	"metadata": {
+		"component": {
+			"type": "library",
+			"name": "libtty",
+			"description": "TTY abstraction layer and line discipline for Phoenix-RTOS"
+		}
+	},
+	"components": [
+		{
+			"type": "library",
+			"bom-ref": "freebsd-tty",
+			"name": "freebsd-tty",
+			"description": "TTY line discipline and terminal defaults from the FreeBSD kernel",
+			"supplier": {
+				"name": "The FreeBSD Project",
+				"url": [
+					"https://www.freebsd.org"
+				]
+			},
+			"licenses": [
+				{
+					"expression": "BSD-2-Clause AND BSD-3-Clause"
+				}
+			],
+			"properties": [
+				{
+					"name": "source",
+					"value": "libtty_disc.c (based on sys/kern/tty_ttydisc.c), ttydefaults.h (sys/sys/ttydefaults.h)"
+				},
+				{
+					"name": "note",
+					"value": "FreeBSD head c. 2018, revision unknown. CPE omitted: matches unrelated FreeBSD kernel advisories."
+				}
+			]
+		}
+	]
+}

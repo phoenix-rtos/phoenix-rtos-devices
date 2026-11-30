@@ -1,0 +1,72 @@
+{
+	"bomFormat": "CycloneDX",
+	"specVersion": "1.6",
+	"version": 1,
+	"metadata": {
+		"component": {
+			"type": "application",
+			"name": "pc-tty",
+			"description": "PC console driver for Phoenix-RTOS"
+		}
+	},
+	"components": [
+		{
+			"type": "library",
+			"bom-ref": "helenos-font",
+			"name": "helenos-font",
+			"description": "8x16 console font from HelenOS",
+			"supplier": {
+				"name": "HelenOS project",
+				"url": [
+					"https://www.helenos.org"
+				]
+			},
+			"licenses": [
+				{
+					"license": {
+						"id": "BSD-3-Clause"
+					}
+				}
+			],
+			"properties": [
+				{
+					"name": "source",
+					"value": "ttypc_fbfont.h (font data)"
+				},
+				{
+					"name": "note",
+					"value": "Version unknown. No CPE in NVD."
+				}
+			]
+		},
+		{
+			"type": "library",
+			"bom-ref": "tfblib",
+			"name": "tfblib",
+			"description": "Framebuffer console code",
+			"supplier": {
+				"name": "Vladislav Valtchev",
+				"url": [
+					"https://github.com/vvaltchev/tfblib"
+				]
+			},
+			"licenses": [
+				{
+					"license": {
+						"id": "BSD-2-Clause"
+					}
+				}
+			],
+			"properties": [
+				{
+					"name": "source",
+					"value": "parts of ttypc_fbcon.c"
+				},
+				{
+					"name": "note",
+					"value": "Version unknown. No CPE in NVD."
+				}
+			]
+		}
+	]
+}

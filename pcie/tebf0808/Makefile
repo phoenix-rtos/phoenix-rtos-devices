@@ -14,5 +14,7 @@ ifeq ($(PCI_EXPRESS_INIT_TEBF0808_PHY),y)
   NAME := tebf0808-ps-gtr-phy
   LOCAL_SRCS := tebf0808-ps-gtr-phy.c
   LOCAL_HEADERS := tebf0808-ps-gtr-phy.h
+  LICENSE := BSD-3-Clause AND MIT
+  LOCAL_SBOM := sbom.json
   include $(static-lib.mk)
 endif
