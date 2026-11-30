@@ -12,6 +12,7 @@ NAME := oled-128O064B0
 LOCAL_SRCS := oled-dev.c $(OLED_GRAPHIC) $(OLED_CORE)
 LOCAL_HEADERS := oled-api.h
 DEPS := imxrt-multi
+LOCAL_SBOM := sbom.json
 include $(binary.mk)
 
 NAME := oled-test

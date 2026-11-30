@@ -8,6 +8,8 @@
 
 include ../phoenix-rtos-build/Makefile.common
 
+REPO_LICENSE := BSD-3-Clause
+
 .DEFAULT_GOAL := all
 
 # should define DEFAULT_COMPONENTS and target-specific variables

@@ -1,0 +1,37 @@
+{
+	"bomFormat": "CycloneDX",
+	"specVersion": "1.6",
+	"version": 1,
+	"components": [
+		{
+			"type": "library",
+			"bom-ref": "freebsd-tty",
+			"name": "freebsd-tty",
+			"description": "TTY line discipline and terminal defaults from the FreeBSD kernel",
+			"supplier": {
+				"name": "The FreeBSD Project",
+				"url": [
+					"https://www.freebsd.org"
+				]
+			},
+			"licenses": [
+				{
+					"expression": "BSD-2-Clause AND BSD-3-Clause"
+				}
+			],
+			"evidence": {
+				"occurrences": [
+					{
+						"location": "libtty_disc.c"
+					},
+					{
+						"location": "ttydefaults.h"
+					}
+				]
+			},
+			"pedigree": {
+				"notes": "FreeBSD head c. 2018."
+			}
+		}
+	]
+}
