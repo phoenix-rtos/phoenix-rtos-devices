@@ -88,6 +88,7 @@ static void handleMsg(msg_t *msg)
 	unsigned int t;
 
 	switch (imsg->type) {
+#if I2C_USED
 		case i2c_get:
 			err = i2c_read(imsg->i2c_msg.i2c, imsg->i2c_msg.addr, msg->o.data, msg->o.size);
 			break;
@@ -103,6 +104,7 @@ static void handleMsg(msg_t *msg)
 		case i2c_setwreg:
 			err = i2c_writeReg(imsg->i2c_msg.i2c, imsg->i2c_msg.addr, imsg->i2c_msg.reg, msg->i.data, msg->i.size);
 			break;
+#endif
 
 		case exti_def:
 			err = exti_configure(imsg->exti_def.line, imsg->exti_def.mode, imsg->exti_def.edge);
@@ -160,6 +162,7 @@ static void handleMsg(msg_t *msg)
 			omsg->adc_valmv = adc_conversion(imsg->adc_get.adcno, imsg->adc_get.channel);
 			break;
 
+#if SPI_USED
 		case spi_get:
 			err = spi_transaction(imsg->spi_rw.spi, spi_dir_read, imsg->spi_rw.cmd, imsg->spi_rw.addr,
 				imsg->spi_rw.flags, msg->o.data, NULL, msg->o.size);
@@ -178,6 +181,7 @@ static void handleMsg(msg_t *msg)
 		case spi_def:
 			err = spi_configure(imsg->spi_def.spi, imsg->spi_def.mode, imsg->spi_def.bdiv, imsg->spi_def.enable);
 			break;
+#endif
 
 		case gpio_def:
 			err = gpio_configPin(imsg->gpio_def.port, imsg->gpio_def.pin, imsg->gpio_def.mode,
@@ -331,11 +335,15 @@ int main(void)
 	exti_init();
 	tty_init();
 	gpio_init();
+#if SPI_USED
 	spi_init();
+#endif
 	adc_init();
 	rtc_init();
 	flash_init();
+#if I2C_USED
 	i2c_init();
+#endif
 	uart_init();
 	rng_init();
 	libklog_init(log_write);

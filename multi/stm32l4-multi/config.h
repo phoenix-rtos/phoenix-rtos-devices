@@ -233,6 +233,8 @@
 #define SPI3_USEDMA 0
 #endif
 
+#define SPI_USED ((SPI1 + SPI2 + SPI3) > 0)
+
 
 /* I2C */
 #ifndef I2C1
@@ -250,6 +252,8 @@
 #ifndef I2C4
 #define I2C4 0
 #endif
+
+#define I2C_USED ((I2C1 + I2C2 + I2C3 + I2C4) > 0)
 
 
 /* dummyfs */
