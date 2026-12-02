@@ -93,6 +93,8 @@ typedef enum {
 
 typedef struct {
 	sensor_event_t evtBaro;
+	volatile int run;
+	handle_t tid;
 	char stack[512] __attribute__((aligned(8)));
 } lps22xx_ctx_t;
 
@@ -312,7 +314,7 @@ static void lps22xx_publishthr(void *data)
 	sensor_info_t *info = (sensor_info_t *)data;
 	lps22xx_ctx_t *ctx = info->ctx;
 
-	while (1) {
+	while (ctx->run == 1) {
 		/* Almost 75 Hz */
 		usleep(15 * 1000);
 
@@ -322,6 +324,8 @@ static void lps22xx_publishthr(void *data)
 
 		sensors_publish(info->id, &ctx->evtBaro);
 	}
+
+	endthread();
 }
 
 
@@ -330,7 +334,9 @@ static int lps22xx_start(sensor_info_t *info)
 	int err;
 	lps22xx_ctx_t *ctx = (lps22xx_ctx_t *)info->ctx;
 
-	err = beginthread(lps22xx_publishthr, THREAD_PRIORITY_SENSOR, ctx->stack, sizeof(ctx->stack), info);
+	ctx->run = 1;
+
+	err = beginthreadex(lps22xx_publishthr, THREAD_PRIORITY_SENSOR, ctx->stack, sizeof(ctx->stack), info, &ctx->tid);
 	if (err >= 0) {
 		printf("lps22xx: launched sensor\n");
 	}
@@ -341,7 +347,33 @@ static int lps22xx_start(sensor_info_t *info)
 
 static int lps22xx_dealloc(sensor_info_t *info)
 {
-	free((lps22xx_ctx_t *)info->ctx);
+	lps22xx_ctx_t *ctx;
+	int err;
+
+	if ((info == NULL) || (info->ctx == NULL)) {
+		return -EINVAL;
+	}
+
+	ctx = (lps22xx_ctx_t *)info->ctx;
+
+	if (ctx->tid > 0) {
+		ctx->run = 0;
+
+		do {
+			err = threadJoin(ctx->tid, 0);
+		} while (err == -EINTR);
+
+		if (err == ctx->tid) {
+			err = 0;
+		}
+
+		if (err != 0) {
+			return err;
+		}
+	}
+
+	free(ctx);
+	info->ctx = NULL;
 
 	return 0;
 }
@@ -359,6 +391,8 @@ static int lps22xx_alloc(sensor_info_t *info, const char *args)
 		return -ENOMEM;
 	}
 
+	ctx->tid = 0;
+	ctx->run = 0;
 	ctx->evtBaro.type = SENSOR_TYPE_BARO;
 	ctx->evtBaro.baro.devId = info->id;
 
