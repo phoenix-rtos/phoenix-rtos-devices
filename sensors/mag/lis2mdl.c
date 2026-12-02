@@ -54,6 +54,8 @@
 
 typedef struct {
 	sensor_event_t evt;
+	handle_t tid;
+	volatile int run;
 	char stack[512] __attribute__((aligned(8)));
 } lis2mdl_ctx_t;
 
@@ -152,7 +154,7 @@ static void lis2mdl_threadPublish(void *data)
 	sensor_info_t *info = (sensor_info_t *)data;
 	lis2mdl_ctx_t *ctx = info->ctx;
 
-	while (1) {
+	while (ctx->run == 1) {
 		usleep(100 * 1000);
 
 		if (lis2mdl_read(info, NULL) < 0) {
@@ -161,6 +163,8 @@ static void lis2mdl_threadPublish(void *data)
 
 		sensors_publish(info->id, &ctx->evt);
 	}
+
+	endthread();
 }
 
 
@@ -169,7 +173,9 @@ static int lis2mdl_start(sensor_info_t *info)
 	int err;
 	lis2mdl_ctx_t *ctx = (lis2mdl_ctx_t *)info->ctx;
 
-	err = beginthread(lis2mdl_threadPublish, THREAD_PRIORITY_SENSOR, ctx->stack, sizeof(ctx->stack), info);
+	ctx->run = 1;
+
+	err = beginthreadex(lis2mdl_threadPublish, THREAD_PRIORITY_SENSOR, ctx->stack, sizeof(ctx->stack), info, &ctx->tid);
 	if (err >= 0) {
 		printf("lis2mdl: launched sensor\n");
 	}
@@ -180,7 +186,33 @@ static int lis2mdl_start(sensor_info_t *info)
 
 static int lis2mdl_dealloc(sensor_info_t *info)
 {
-	free((lis2mdl_ctx_t *)info->ctx);
+	lis2mdl_ctx_t *ctx;
+	int err;
+
+	if ((info == NULL) || (info->ctx == NULL)) {
+		return -EINVAL;
+	}
+
+	ctx = (lis2mdl_ctx_t *)info->ctx;
+
+	if (ctx->tid > 0) {
+		ctx->run = 0;
+
+		do {
+			err = threadJoin(ctx->tid, 0);
+		} while (err == -EINTR);
+
+		if (err == ctx->tid) {
+			err = 0;
+		}
+
+		if (err != 0) {
+			return err;
+		}
+	}
+
+	free(ctx);
+	info->ctx = NULL;
 
 	return 0;
 }
@@ -198,6 +230,8 @@ static int lis2mdl_alloc(sensor_info_t *info, const char *args)
 		return -ENOMEM;
 	}
 
+	ctx->tid = 0;
+	ctx->run = 0;
 	ctx->evt.type = SENSOR_TYPE_MAG;
 	ctx->evt.accels.devId = info->id;
 
