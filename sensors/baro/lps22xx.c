@@ -26,30 +26,46 @@
 #define REG_WHOAMI         0x0f
 #define LPS22HB_WHOAMI_VAL 0xB1
 #define LPS22HH_WHOAMI_VAL 0xB3
+#define LPS22DF_WHOAMI_VAL 0xB4
 
 /* control register 1 */
-#define REG_CTRL_REG1 0x10
-#define VAL_ODR_200   0x70
-#define VAL_ODR_100   0x60
-#define VAL_ODR_75    0x50
-#define VAL_ODR_50    0x40
-#define VAL_ODR_25    0x30
-#define VAL_EN_LPFP   0x08
-#define VAL_LPFP_CFG  0x04
-#define VAL_BDU       0x02
+#define REG_CTRL_REG1       0x10
+#define VAL_ODR_200         0x70
+#define VAL_ODR_100         0x60
+#define VAL_ODR_75          0x50
+#define VAL_ODR_50          0x40
+#define VAL_ODR_25          0x30
+#define VAL_EN_LPFP         0x08
+#define VAL_LPFP_CFG        0x04
+#define VAL_BDU             0x02
+#define LPS22DF_VAL_ODR_200 0x40
+#define LPS22DF_VAL_ODR_100 0x38
+#define LPS22DF_VAL_ODR_75  0x30
+#define LPS22DF_VAL_ODR_50  0x28
+#define LPS22DF_VAL_ODR_25  0x20
+#define LPS22DF_VAL_AVG_512 0x07
+#define LPS22DF_VAL_AVG_128 0x05
+#define LPS22DF_VAL_AVG_64  0x04
+#define LPS22DF_VAL_AVG_32  0x03
+#define LPS22DF_VAL_AVG_16  0x02
+#define LPS22DF_VAL_AVG_8   0x01
 
 /* control register 2 */
-#define REG_CTRL_REG2            0x11
-#define VAL_SWRESET              0x04
-#define VAL_BOOT                 0x80
-#define VAL_LOW_NOISE_EN         0x02
-#define IF_ADD_INC               0x10
-#define LPS22HB_REG_RES_CONF     0x1a
-#define LPS22HB_VAL_LC_EN        0x01
-#define LPS22HH_VAL_LOW_NOISE_EN 0x02
+#define REG_CTRL_REG2             0x11
+#define VAL_SWRESET               0x04
+#define VAL_BOOT                  0x80
+#define VAL_LOW_NOISE_EN          0x02
+#define IF_ADD_INC                0x10
+#define LPS22HB_REG_RES_CONF      0x1a
+#define LPS22HB_VAL_LC_EN         0x01
+#define LPS22HH_VAL_LOW_NOISE_EN  0x02
+#define LPS22DF_VAL_EN_LPF        0x10
+#define LPS22DF_VAL_ODR_9_LPF_CFG 0x20
+#define LPS22DF_VAL_BDU           0x08
 
 /* control register 3 */
-#define REG_CTRL_REG3 0x12
+#define REG_CTRL_REG3          0x12
+#define LPS22DF_VAL_IF_ADD_INC 0x01
 
 /* data storage addresses */
 #define REG_DATA_OUT 0x28
@@ -70,7 +86,8 @@
 typedef enum {
 	lps22_type_unknown = 0,
 	lps22_type_hb,
-	lps22_type_hh
+	lps22_type_hh,
+	lps22_type_df
 } lps22_type_t;
 
 
@@ -146,6 +163,9 @@ static lps22_type_t lps22xx_whoamiCheck(sensor_bus_t *bus)
 		case LPS22HH_WHOAMI_VAL:
 			return lps22_type_hh;
 
+		case LPS22DF_WHOAMI_VAL:
+			return lps22_type_df;
+
 		default:
 			fprintf(stderr, "whoami: %x\n", (unsigned int)val);
 			return lps22_type_unknown;
@@ -219,15 +239,42 @@ static int lps22xx_hwSetup(sensor_bus_t *bus)
 			}
 			break;
 
+		case lps22_type_df:
+			if (spiWriteReg(bus, REG_CTRL_REG2, LPS22DF_VAL_BDU | LPS22DF_VAL_EN_LPF | LPS22DF_VAL_ODR_9_LPF_CFG) < 0) {
+				return -1;
+			}
+
+			if (spiWriteReg(bus, REG_CTRL_REG3, LPS22DF_VAL_IF_ADD_INC) < 0) {
+				return -1;
+			}
+			break;
+
 		default:
 			return -1;
 	}
 	usleep(LPS22XX_CONFIG_DELAY_US);
 
-	/* Both variants: 75 Hz, BDU enabled, pressure LPF at ODR/9. */
-	if (spiWriteReg(bus, REG_CTRL_REG1, VAL_ODR_75 | VAL_BDU | VAL_EN_LPFP) < 0) {
-		return -1;
+	switch (type) {
+		case lps22_type_hb:
+			/* fallthrough */
+		case lps22_type_hh:
+			/* Both variants: 75 Hz, BDU enabled, pressure LPF at ODR/9. */
+			if (spiWriteReg(bus, REG_CTRL_REG1, VAL_ODR_75 | VAL_BDU | VAL_EN_LPFP) < 0) {
+				return -1;
+			}
+			break;
+
+		case lps22_type_df:
+			/* setting 75 Hz rate and AVG 64 */
+			if (spiWriteReg(bus, REG_CTRL_REG1, LPS22DF_VAL_ODR_75 | LPS22DF_VAL_AVG_64) < 0) {
+				return -1;
+			}
+			break;
+
+		default:
+			return -1;
 	}
+
 	usleep(LPS22XX_CONFIG_DELAY_US);
 
 	return 0;
