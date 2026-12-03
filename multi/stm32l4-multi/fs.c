@@ -159,7 +159,7 @@ int fs_init(void)
 
 	root.port = fs_common.port;
 	if (dummyfs_mount(&ctx, NULL, 0, &root) != EOK) {
-		printf("dummyfs mount failed\n");
+		//printf("dummyfs mount failed\n");
 		portDestroy(fs_common.port);
 		return -1;
 	}

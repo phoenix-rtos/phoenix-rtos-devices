@@ -355,7 +355,7 @@ int main(void)
 
 	create_dev(&oid, "multi");
 
-	printf("multidrv: Started\n");
+	//printf("multidrv: Started\n");
 
 	for (i = 0; i < THREADS_NO - 1; ++i)
 		beginthread(thread, THREADS_PRIORITY, common.stack[i], STACKSZ, (void *)i);
