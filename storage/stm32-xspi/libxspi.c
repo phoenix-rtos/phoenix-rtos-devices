@@ -25,6 +25,7 @@
 #include <sys/platform.h>
 #include <sys/time.h>
 #include <libxpdma.h>
+#include <pthread.h>
 
 #if defined(__CPU_STM32N6)
 #include "xspi_defs_n6.h"
@@ -42,6 +43,14 @@
 #define TRACE(fmt, ...) do { if (0) { printf("%s:%d: " fmt "\n", __func__, __LINE__, ##__VA_ARGS__); } } while (0)
 #define LOG_ERROR(str, ...) do { fprintf(stderr, "%s:%d error: " str "\n", __func__, __LINE__, ##__VA_ARGS__); } while (0)
 /* clang-format on */
+
+#define CHECK(x) \
+	do { \
+		int _ret = x; \
+		if (_ret < 0) { \
+			return _ret; \
+		} \
+	} while (0)
 
 
 #define REGION_NOT_ENCRYPTED mce_regcount
@@ -64,7 +73,7 @@ typedef struct {
 static struct {
 	struct xspi_ctrlSetup {
 		bool configured;
-		handle_t mutex;
+		pthread_rwlock_t rwLock;
 		handle_t irq;
 		handle_t irq_mutex;
 		handle_t irq_cond;
@@ -111,20 +120,27 @@ static inline int getDevClk(int dev)
 }
 
 
-/* Note: currently libphoenix doesn't implement pthread_rwlock*, so for now we use regular mutexes
- * to implement mutual exclusion.
+/*
  * If any additional actions need to be taken when switching controller modes, they can be
- * added to this function (maybe some way to prevent accesses to Flash?) */
-static int xspi_rwlock_acquire(unsigned int idx, bool doWrite)
+ * added to this function (maybe some way to prevent other programs from accessing Flash?)
+ */
+static inline int xspi_rwlock_acquire(unsigned int idx, bool doWrite)
 {
-	(void)doWrite;
-	return mutexLock(xspi_common.ctrl[idx].mutex);
+	int ret;
+	if (doWrite) {
+		ret = pthread_rwlock_wrlock(&xspi_common.ctrl[idx].rwLock);
+	}
+	else {
+		ret = pthread_rwlock_rdlock(&xspi_common.ctrl[idx].rwLock);
+	}
+
+	return (ret > 0) ? -ret : ret;
 }
 
 
-static void xspi_rwlock_release(unsigned int idx)
+static inline void xspi_rwlock_release(unsigned int idx)
 {
-	mutexUnlock(xspi_common.ctrl[idx].mutex);
+	(void)pthread_rwlock_unlock(&xspi_common.ctrl[idx].rwLock);
 }
 
 
@@ -707,27 +723,28 @@ static int xspi_initOne(unsigned int idx)
 
 	s->dma = per;
 
-	if (mutexCreate(&s->mutex) < 0) {
+	ret = pthread_rwlock_init(&s->rwLock, NULL);
+	if (ret != 0) {
 		libxpdma_releasePeripheral(per);
-		return -ENOMEM;
+		return (ret > 0) ? -ret : ret;
 	}
 
 	if (mutexCreate(&s->irq_mutex) < 0) {
 		libxpdma_releasePeripheral(per);
-		resourceDestroy(s->mutex);
+		pthread_rwlock_destroy(&s->rwLock);
 		return -ENOMEM;
 	}
 
 	if (condCreate(&s->irq_cond) < 0) {
 		libxpdma_releasePeripheral(per);
-		resourceDestroy(s->mutex);
+		pthread_rwlock_destroy(&s->rwLock);
 		resourceDestroy(s->irq_mutex);
 		return -ENOMEM;
 	}
 
 	if (interrupt(p->irq, xspi_isr, (void *)idx, s->irq_cond, &s->irq) < 0) {
 		libxpdma_releasePeripheral(per);
-		resourceDestroy(s->mutex);
+		pthread_rwlock_destroy(&s->rwLock);
 		resourceDestroy(s->irq_mutex);
 		resourceDestroy(s->irq_cond);
 		return -ENOMEM;
@@ -770,10 +787,7 @@ ssize_t libxspi_read(unsigned int devNum, uint32_t offs, void *buff, size_t len)
 		return 0;
 	}
 
-	if (xspi_rwlock_acquire(idx, false) < 0) {
-		return -EBUSY;
-	}
-
+	CHECK(xspi_rwlock_acquire(idx, false));
 	/* TODO: for large reads consider using mem-to-mem DMA transfer - it may free up CPU for other tasks */
 	memcpy(buff, xspi_ctrlParams[idx].start + offs, len);
 	xspi_rwlock_release(idx);
@@ -865,9 +879,7 @@ ssize_t libxspi_write(unsigned int devNum, uint32_t offs, const void *buff, size
 		return 0;
 	}
 
-	if (xspi_rwlock_acquire(idx, true) < 0) {
-		return -EBUSY;
-	}
+	CHECK(xspi_rwlock_acquire(idx, true));
 
 	uint32_t prev_mode = xspi_changeCtrlMode(idx, XSPI_CR_MODE_IWRITE, 0);
 	ssize_t ret = xspi_write_internal(idx, offs, buff, len);
@@ -919,9 +931,7 @@ ssize_t libxspi_erase(unsigned int devNum, uint32_t offs, size_t len)
 		return -EINVAL;
 	}
 
-	if (xspi_rwlock_acquire(idx, true) < 0) {
-		return -EBUSY;
-	}
+	CHECK(xspi_rwlock_acquire(idx, true));
 
 	uint32_t prev_mode = xspi_changeCtrlMode(idx, XSPI_CR_MODE_IWRITE, 0);
 	ssize_t ret = xspi_erase_internal(idx, offs, len);
@@ -939,12 +949,10 @@ int libxspi_chipErase(unsigned int devNum)
 		return -ENODEV;
 	}
 
-	if (xspi_rwlock_acquire(idx, true) < 0) {
-		return -EBUSY;
-	}
+	CHECK(xspi_rwlock_acquire(idx, true));
 
 	uint32_t prev_mode = xspi_changeCtrlMode(idx, XSPI_CR_MODE_IWRITE, 0);
-	int ret = xspi_performWriteOp(
+	ssize_t ret = xspi_performWriteOp(
 			idx,
 			&xspi_common.ctrl[idx].mem.chipErase,
 			NULL,
@@ -963,9 +971,7 @@ int libxspi_sync(unsigned int devNum)
 		return -ENODEV;
 	}
 
-	if (xspi_rwlock_acquire(idx, false) < 0) {
-		return -EBUSY;
-	}
+	CHECK(xspi_rwlock_acquire(idx, false));
 
 	xspi_invalCache(xspi_ctrlParams[idx].start, (1UL << xspi_common.ctrl[idx].mem.log_chipSize));
 	xspi_rwlock_release(idx);
