@@ -127,6 +127,10 @@ pcie_dev_t *pcie_nextDev(pcie_ctx_t *ctx, pcie_dev_t *prev);
 pcie_dev_t *pcie_findDev(pcie_ctx_t *ctx, uint16_t vendor, uint16_t device, pcie_dev_t *from);
 
 
+/* Walk bridge in post-oreder and apply callback on each step */
+int pcie_walkBridge(pcie_ctx_t *ctx, pcie_dev_t *root, int (*cb)(pcie_dev_t *, void *), void *arg);
+
+
 /* Log topology and BARs */
 void pcie_printTree(pcie_ctx_t *ctx);
 

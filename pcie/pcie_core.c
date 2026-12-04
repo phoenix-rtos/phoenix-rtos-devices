@@ -246,6 +246,41 @@ pcie_dev_t *pcie_findDev(pcie_ctx_t *ctx, uint16_t vendor, uint16_t device, pcie
 }
 
 
+/* Pre-order successor of prev, restricted to devices behind root */
+static pcie_dev_t *pcie_nextDevBelow(const pcie_dev_t *root, pcie_dev_t *prev)
+{
+	if (prev->child != NULL) {
+		return prev->child;
+	}
+
+	while ((prev != NULL) && (prev != root)) {
+		if (prev->next != NULL) {
+			return prev->next;
+		}
+		prev = prev->parent;
+	}
+
+	return NULL;
+}
+
+
+int pcie_walkBridge(pcie_ctx_t *ctx, pcie_dev_t *root, int (*cb)(pcie_dev_t *, void *), void *arg)
+{
+	int ret = 0;
+
+	(void)ctx;
+
+	for (pcie_dev_t *d = root->child; d != NULL; d = pcie_nextDevBelow(root, d)) {
+		ret = cb(d, arg);
+		if (ret < 0) {
+			break;
+		}
+	}
+
+	return ret;
+}
+
+
 void pcie_printTree(pcie_ctx_t *ctx)
 {
 	for (pcie_dev_t *d = pcie_nextDev(ctx, NULL); d != NULL; d = pcie_nextDev(ctx, d)) {
@@ -276,6 +311,40 @@ pcie_ctx_t *pcie_nextCtx(pcie_ctx_t *ctx)
 }
 
 
+static int pcie_tuneMpsNoP2P(pcie_dev_t *d, void *arg)
+{
+	uint16_t ctl;
+	uint16_t mps;
+
+	(void)arg;
+
+	if (d->pcieCap == 0u) {
+		return 0;
+	}
+
+	/* Largest payload this function supports, capped by the upstream port (already tuned, pre-order) */
+	mps = (uint16_t)(pcie_cfgRead32(d, d->pcieCap + PCIE_EXP_DEVCAP) & PCIE_EXP_DEVCAP_PAYLOAD);
+	if ((d->parent != NULL) && (d->parent->pcieCap != 0u)) {
+		uint16_t pmps = (pcie_cfgRead16(d->parent, d->parent->pcieCap + PCIE_EXP_DEVCTL) &
+								PCIE_EXP_DEVCTL_PAYLOAD) >>
+				PCIE_EXP_DEVCTL_PAYLOAD_SHIFT;
+		if (pmps < mps) {
+			mps = pmps;
+		}
+	}
+
+	/* MRRS = MPS: completions from the RC then never exceed this function's MPS */
+	ctl = pcie_cfgRead16(d, d->pcieCap + PCIE_EXP_DEVCTL);
+	ctl &= ~(PCIE_EXP_DEVCTL_PAYLOAD | PCIE_EXP_DEVCTL_READRQ);
+	ctl |= (mps << PCIE_EXP_DEVCTL_PAYLOAD_SHIFT) | (mps << PCIE_EXP_DEVCTL_READRQ_SHIFT);
+	pcie_cfgWrite16(d, d->pcieCap + PCIE_EXP_DEVCTL, ctl);
+
+	pcie_log("pcie: %02x:%02x.%u MPS/MRRS %u B\n", d->bus, d->dev, d->func, 128u << mps);
+
+	return 0;
+}
+
+
 static int pcie_initRc(const pcie_rc_t *rc, pcie_ctx_t **out)
 {
 	pcie_ctx_t *ctx;
@@ -300,6 +369,11 @@ static int pcie_initRc(const pcie_rc_t *rc, pcie_ctx_t **out)
 		goto fail_enum;
 	}
 	pcie_log("pcie: enumeration done\n");
+
+#ifdef PCIE_TUNE_MPS_NO_P2P
+	pcie_log("pcie: Tuning MPS (no p2p transfers)\n");
+	pcie_walkBridge(ctx, pcie_rootDev(ctx), pcie_tuneMpsNoP2P, NULL);
+#endif
 
 	err = pcie_irqStart(ctx);
 	if (err < 0) {

@@ -78,11 +78,15 @@
 #define PCIE_EXT_CAP_ID_AER 0x0001
 
 /* PCI Express capability */
-#define PCIE_EXP_DEVCTL         0x08
-#define PCIE_EXP_DEVCTL2        0x28
-#define PCIE_EXP_DEVCTL_URRE    (1u << 3)
-#define PCIE_EXP_DEVCTL_PAYLOAD (0x7u << 5)
-#define PCIE_EXP_DEVCTL_READRQ  (0x7u << 12)
+#define PCIE_EXP_DEVCAP               0x04
+#define PCIE_EXP_DEVCAP_PAYLOAD       0x7u
+#define PCIE_EXP_DEVCTL               0x08
+#define PCIE_EXP_DEVCTL2              0x28
+#define PCIE_EXP_DEVCTL_URRE          (1u << 3)
+#define PCIE_EXP_DEVCTL_PAYLOAD_SHIFT 5
+#define PCIE_EXP_DEVCTL_PAYLOAD       (0x7u << PCIE_EXP_DEVCTL_PAYLOAD_SHIFT)
+#define PCIE_EXP_DEVCTL_READRQ_SHIFT  12
+#define PCIE_EXP_DEVCTL_READRQ        (0x7u << PCIE_EXP_DEVCTL_READRQ_SHIFT)
 
 /* MSI capability */
 #define PCIE_MSI_CTRL           0x00 /* dword: cap id | next << 8 | message control << 16 */
