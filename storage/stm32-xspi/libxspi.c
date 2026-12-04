@@ -11,7 +11,7 @@
  * %LICENSE%
  */
 
-#include "xspi_n6.h"
+#include "libxspi.h"
 
 #include <stdio.h>
 #include <errno.h>
@@ -20,13 +20,19 @@
 #include <string.h>
 #include <sys/threads.h>
 #include <sys/interrupt.h>
+#include <sys/minmax.h>
 #include <sys/mman.h>
+#include <sys/platform.h>
 #include <sys/time.h>
-#include <libmulti/libdma.h>
+#include <libxpdma.h>
+#include <pthread.h>
 
-#include "../common.h"
-#include "../stm32l4-multi.h"
-#include "../ext_flash.h"
+#if defined(__CPU_STM32N6)
+#include "xspi_defs_n6.h"
+#else
+#error "Unknown platform"
+#endif
+
 #include "mce.h"
 
 #include <board_config.h>
@@ -39,89 +45,7 @@
 /* clang-format on */
 
 
-#define XSPI1_REG_SIZE (256 * 1024 * 1024)
-#define XSPI2_REG_SIZE (256 * 1024 * 1024)
-#define XSPI3_REG_SIZE (256 * 1024 * 1024)
-
 #define REGION_NOT_ENCRYPTED mce_regcount
-
-enum {
-	ipclk_sel_hclk5 = 0x0,
-	ipclk_sel_per_ck = 0x1,
-	ipclk_sel_ic3_ck = 0x2,
-	ipclk_sel_ic4_ck = 0x3,
-};
-
-
-#define XSPI1_POS 0
-#define XSPI2_POS (XSPI1_POS + XSPI1_STORAGE)
-#define XSPI3_POS (XSPI2_POS + XSPI2_STORAGE)
-
-#define N_XSPI_ACTIVE (XSPI1_STORAGE + XSPI2_STORAGE + XSPI3_STORAGE)
-
-#define N_XSPI_CONTROLLERS 3
-
-static unsigned int xspi_ctrlPos[N_XSPI_CONTROLLERS] = {
-	(XSPI1_STORAGE != 0) ? XSPI1_POS : N_XSPI_ACTIVE,
-	(XSPI2_STORAGE != 0) ? XSPI2_POS : N_XSPI_ACTIVE,
-	(XSPI3_STORAGE != 0) ? XSPI3_POS : N_XSPI_ACTIVE,
-};
-
-
-static const xspi_ctrlParams_t xspi_ctrlParams[N_XSPI_ACTIVE] = {
-#if XSPI1_STORAGE
-	[XSPI1_POS] = {
-		.start = XSPI1_REG_BASE,
-		.size = XSPI1_REG_SIZE,
-		.clksel = { .sel = pctl_ipclk_xspi1sel, .val = ipclk_sel_hclk5 },
-		.divider_slow = 6,
-		.divider = XSPI1_CLOCK_DIV,
-		.dev = pctl_xspi1,
-		.irq = xspi1_irq,
-		.ctrl = XSPI1_BASE,
-		.resetPin = { pctl_gpioo, 5 },
-		.spiPort = XSPIM_PORT1,
-		.chipSelect = XSPI_CHIPSELECT_NCS1,
-		.isHyperbus = XSPI1_IS_HYPERBUS,
-		.mceDev = pctl_mce1,
-	},
-#endif
-#if XSPI2_STORAGE
-	[XSPI2_POS] = {
-		.start = XSPI2_REG_BASE,
-		.size = XSPI2_REG_SIZE,
-		.clksel = { .sel = pctl_ipclk_xspi2sel, .val = ipclk_sel_hclk5 },
-		.divider_slow = 6,
-		.divider = XSPI2_CLOCK_DIV,
-		.dev = pctl_xspi2,
-		.irq = xspi2_irq,
-		.ctrl = XSPI2_BASE,
-		.resetPin = { pctl_gpion, 12 },
-		.spiPort = XSPIM_PORT2,
-		.chipSelect = XSPI_CHIPSELECT_NCS1,
-		.isHyperbus = XSPI2_IS_HYPERBUS,
-		.mceDev = pctl_mce2,
-	},
-#endif
-#if XSPI3_STORAGE
-	[XSPI3_POS] = {
-		.start = XSPI3_REG_BASE,
-		.size = XSPI3_REG_SIZE,
-		.clksel = { .sel = pctl_ipclk_xspi3sel, .val = ipclk_sel_hclk5 },
-		.divider_slow = 6,
-		.divider = XSPI3_CLOCK_DIV,
-		.dev = pctl_xspi3,
-		.irq = xspi3_irq,
-		.ctrl = XSPI3_BASE,
-		.resetPin = { -1, -1 },
-		.spiPort = XSPIM_PORT2,
-		.chipSelect = XSPI_CHIPSELECT_NCS1,
-		.isHyperbus = XSPI3_IS_HYPERBUS,
-		.mceDev = pctl_mce3,
-	},
-#endif
-};
-
 
 typedef struct {
 	uint32_t ccr;
@@ -141,7 +65,7 @@ typedef struct {
 static struct {
 	struct xspi_ctrlSetup {
 		bool configured;
-		handle_t mutex;
+		pthread_rwlock_t rwLock;
 		handle_t irq;
 		handle_t irq_mutex;
 		handle_t irq_cond;
@@ -168,6 +92,12 @@ static struct {
 } xspi_common;
 
 
+static inline void dataBarrier(void)
+{
+	__asm__ volatile("dmb" ::: "memory");
+}
+
+
 static inline int getDevClk(int dev)
 {
 	platformctl_t pctl;
@@ -182,20 +112,24 @@ static inline int getDevClk(int dev)
 }
 
 
-/* Note: currently libphoenix doesn't implement pthread_rwlock*, so for now we use regular mutexes
- * to implement mutual exclusion.
+/*
  * If any additional actions need to be taken when switching controller modes, they can be
- * added to this function (maybe some way to prevent accesses to Flash?) */
-static int xspi_rwlock_acquire(unsigned int idx, bool doWrite)
+ * added to this function (maybe some way to prevent other programs from accessing Flash?)
+ */
+static inline int xspi_rwlock_acquire(unsigned int idx, bool doWrite)
 {
-	(void)doWrite;
-	return mutexLock(xspi_common.ctrl[idx].mutex);
+	if (doWrite) {
+		return pthread_rwlock_wrlock(&xspi_common.ctrl[idx].rwLock);
+	}
+	else {
+		return pthread_rwlock_rdlock(&xspi_common.ctrl[idx].rwLock);
+	}
 }
 
 
-static void xspi_rwlock_release(unsigned int idx)
+static inline void xspi_rwlock_release(unsigned int idx)
 {
-	mutexUnlock(xspi_common.ctrl[idx].mutex);
+	(void)pthread_rwlock_unlock(&xspi_common.ctrl[idx].rwLock);
 }
 
 
@@ -349,7 +283,7 @@ static uint32_t xspi_changeCtrlMode(unsigned int idx, uint32_t new_mode, int doM
 	}
 
 	if ((prev_mode == XSPI_CR_MODE_MEMORY) || (prev_mode == XSPI_CR_MODE_AUTOPOLL)) {
-		dataBarier();
+		dataBarrier();
 		*(p->ctrl + xspi_cr) = v | (1 << 1); /* Abort operation in progress */
 		xspi_waitBusy(idx);
 	}
@@ -357,7 +291,7 @@ static uint32_t xspi_changeCtrlMode(unsigned int idx, uint32_t new_mode, int doM
 	v &= ~XSPI_CR_MODE_MASK;
 	if (new_mode == XSPI_CR_MODE_MEMORY) {
 		*(p->ctrl + xspi_cr) = v;
-		dataBarier();
+		dataBarrier();
 		xspi_waitBusy(idx);
 
 		*(p->ctrl + xspi_ccr) = mem->read.ccr;
@@ -377,7 +311,7 @@ static uint32_t xspi_changeCtrlMode(unsigned int idx, uint32_t new_mode, int doM
 			v |= XSPI_DEFAULT_PREFETCH | XSPI_DEFAULT_TIMEOUT;
 		}
 
-		dataBarier();
+		dataBarrier();
 	}
 
 	v |= new_mode;
@@ -763,7 +697,7 @@ static int xspi_initOne(unsigned int idx)
 	}
 
 	const struct libdma_per *per;
-	ret = libxpdma_acquirePeripheral(dma_memTransfer, memTransfer_perIsDst, LIBXPDMA_ACQUIRE_2D_MEM2PER, &per);
+	ret = libxpdma_acquirePeripheral(dma_memTransfer, libxpdma_memTransfer_perIsDst, LIBXPDMA_ACQUIRE_2D_MEM2PER, &per);
 	if (ret < 0) {
 		TRACE("DMA acquire %d", ret);
 		return ret;
@@ -772,28 +706,35 @@ static int xspi_initOne(unsigned int idx)
 	ret = libxpdma_configureChannel(per, dma_mem2per, dma_priorityVeryHigh, NULL);
 	if (ret < 0) {
 		TRACE("DMA configure %d", ret);
+		libxpdma_releasePeripheral(per);
 		return ret;
 	}
 
 	s->dma = per;
 
-	if (mutexCreate(&s->mutex) < 0) {
+	static const pthread_rwlockattr_t rwLockAttr = { .pshared = PTHREAD_PROCESS_PRIVATE };
+	ret = pthread_rwlock_init(&s->rwLock, &rwLockAttr);
+	if (ret < 0) {
+		libxpdma_releasePeripheral(per);
 		return -ENOMEM;
 	}
 
 	if (mutexCreate(&s->irq_mutex) < 0) {
-		resourceDestroy(s->mutex);
+		libxpdma_releasePeripheral(per);
+		pthread_rwlock_destroy(&s->rwLock);
 		return -ENOMEM;
 	}
 
 	if (condCreate(&s->irq_cond) < 0) {
-		resourceDestroy(s->mutex);
+		libxpdma_releasePeripheral(per);
+		pthread_rwlock_destroy(&s->rwLock);
 		resourceDestroy(s->irq_mutex);
 		return -ENOMEM;
 	}
 
 	if (interrupt(p->irq, xspi_isr, (void *)idx, s->irq_cond, &s->irq) < 0) {
-		resourceDestroy(s->mutex);
+		libxpdma_releasePeripheral(per);
+		pthread_rwlock_destroy(&s->rwLock);
 		resourceDestroy(s->irq_mutex);
 		resourceDestroy(s->irq_cond);
 		return -ENOMEM;
@@ -804,7 +745,7 @@ static int xspi_initOne(unsigned int idx)
 }
 
 
-int extFlash_fn_init(void)
+int libxspi_init(void)
 {
 	memset(&xspi_common, 0, sizeof(xspi_common));
 	for (unsigned int devNum = 0; devNum < N_XSPI_CONTROLLERS; devNum++) {
@@ -820,7 +761,7 @@ int extFlash_fn_init(void)
 }
 
 
-ssize_t extFlash_fn_read(unsigned int devNum, addr_t offs, void *buff, size_t len)
+ssize_t libxspi_read(unsigned int devNum, uint32_t offs, void *buff, size_t len)
 {
 	unsigned int idx = xspi_lookupDevIdx(devNum);
 	if (idx >= N_XSPI_ACTIVE) {
@@ -872,7 +813,7 @@ static int xspi_write_page(unsigned int idx, void *dest, const void *src, size_t
 }
 
 
-static ssize_t xspi_write_internal(unsigned int idx, addr_t offs, const void *buff, size_t len)
+static ssize_t xspi_write_internal(unsigned int idx, uint32_t offs, const void *buff, size_t len)
 {
 	const xspi_ctrlParams_t *p = &xspi_ctrlParams[idx];
 	/* Limit page size to 32 KB (DMA supports 65535 B max) */
@@ -906,7 +847,7 @@ static ssize_t xspi_write_internal(unsigned int idx, addr_t offs, const void *bu
 }
 
 
-ssize_t extFlash_fn_write(unsigned int devNum, addr_t offs, const void *buff, size_t len)
+ssize_t libxspi_write(unsigned int devNum, uint32_t offs, const void *buff, size_t len)
 {
 	unsigned int idx = xspi_lookupDevIdx(devNum);
 	if (idx >= N_XSPI_ACTIVE) {
@@ -968,7 +909,7 @@ static ssize_t xspi_erase_internal(unsigned int idx, addr_t offs, size_t len)
 }
 
 
-ssize_t extFlash_fn_erase(unsigned int devNum, addr_t offs, size_t len)
+ssize_t libxspi_erase(unsigned int devNum, addr_t offs, size_t len)
 {
 	unsigned int idx = xspi_lookupDevIdx(devNum);
 	if (idx >= N_XSPI_ACTIVE) {
@@ -998,7 +939,7 @@ ssize_t extFlash_fn_erase(unsigned int devNum, addr_t offs, size_t len)
 }
 
 
-int extFlash_fn_chipErase(unsigned int devNum)
+int libxspi_chipErase(unsigned int devNum)
 {
 	unsigned int idx = xspi_lookupDevIdx(devNum);
 	if (idx >= N_XSPI_ACTIVE) {
@@ -1022,7 +963,7 @@ int extFlash_fn_chipErase(unsigned int devNum)
 }
 
 
-int extFlash_fn_sync(unsigned int devNum)
+int libxspi_sync(unsigned int devNum)
 {
 	unsigned int idx = xspi_lookupDevIdx(devNum);
 	if (idx >= N_XSPI_ACTIVE) {
@@ -1039,10 +980,15 @@ int extFlash_fn_sync(unsigned int devNum)
 }
 
 
-int extFlash_fn_getInfo(unsigned int devNum, extFlashDef_t *info)
+size_t libxspi_getNumDevices(void)
+{
+	return N_XSPI_CONTROLLERS;
+}
+
+
+int libxspi_getInfo(unsigned int devNum, libxspi_flashDef_t *info)
 {
 	TRACE("%u", devNum);
-	info->nDevices = N_XSPI_CONTROLLERS;
 	unsigned int idx = xspi_lookupDevIdx(devNum);
 	if (idx >= N_XSPI_ACTIVE) {
 		return -ENODEV;
@@ -1066,4 +1012,30 @@ int extFlash_fn_getInfo(unsigned int devNum, extFlashDef_t *info)
 	info->pageSize = (1UL << s->mem.log_pageSize);
 	info->totalSize = (1UL << s->mem.log_chipSize);
 	return EOK;
+}
+
+
+int libxspi_freeze(unsigned int devNum)
+{
+	TRACE("%u", devNum);
+	unsigned int idx = xspi_lookupDevIdx(devNum);
+	if (idx >= N_XSPI_ACTIVE) {
+		return -ENODEV;
+	}
+	if (xspi_rwlock_acquire(idx, false) < 0) {
+		return -EBUSY;
+	}
+	return 0;
+}
+
+
+int libxspi_thaw(unsigned int devNum)
+{
+	TRACE("%u", devNum);
+	unsigned int idx = xspi_lookupDevIdx(devNum);
+	if (idx >= N_XSPI_ACTIVE) {
+		return -ENODEV;
+	}
+	xspi_rwlock_release(idx);
+	return 0;
 }
