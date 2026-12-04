@@ -43,7 +43,6 @@
 #include "flash.h"
 #elif defined(__CPU_STM32N6)
 #include "dmamgr.h"
-#include "ext_flash.h"
 #include "pwm_n6.h"
 #elif defined(__CPU_STM32U3)
 #include "dmamgr.h"
