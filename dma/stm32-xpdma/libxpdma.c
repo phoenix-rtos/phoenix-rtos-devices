@@ -54,8 +54,7 @@ typedef struct {
 } libdma_chn_setup_t;
 
 typedef struct {
-	handle_t irqLock;
-	handle_t cond;
+	handle_t irqQueue;
 	handle_t intr;
 	libdma_chn_setup_t cx;
 	libdma_callback_t *cb;
@@ -604,16 +603,8 @@ static int libxpdma_initChannel(libdma_chnAlloc_t alloc, libxpdma_channel_t **sC
 	chn->portPer = alloc.portPer;
 	chn->request = alloc.request;
 	chn->listbuf = alloc.listbuf;
-	ret = condCreate(&chn->cond);
+	ret = interrupt_queueCreate(&chn->irqQueue, PH_CLOCK_MONOTONIC);
 	if (ret < 0) {
-		free(chn);
-		libdma_common.mgrFunctions->releaseChannel(alloc.dma, alloc.idx);
-		return ret;
-	}
-
-	ret = mutexCreate(&chn->irqLock);
-	if (ret < 0) {
-		resourceDestroy(chn->cond);
 		free(chn);
 		libdma_common.mgrFunctions->releaseChannel(alloc.dma, alloc.idx);
 		return ret;
@@ -640,8 +631,7 @@ static void libxpdma_freeChannel(libxpdma_channel_t *chn)
 		resourceDestroy(chn->intr);
 	}
 
-	resourceDestroy(chn->cond);
-	resourceDestroy(chn->irqLock);
+	resourceDestroy(chn->irqQueue);
 	free(chn);
 }
 
@@ -706,8 +696,8 @@ int libxpdma_configureChannel(const struct libdma_per *per, int dir, int priorit
 
 	chn->priority = priority;
 	if (chn->intr == 0) {
-		handle_t interruptCond = (cond == NULL) ? chn->cond : *cond;
-		int ret = interrupt(libdma_channelToIRQ(chn->dma, chn->idx), libdma_irqHandler, (void *)chn, interruptCond, &chn->intr);
+		handle_t queue = (cond == NULL) ? chn->irqQueue : *cond;
+		int ret = interrupt(libdma_channelToIRQ(chn->dma, chn->idx), libdma_irqHandler, (void *)chn, queue, &chn->intr);
 		if (ret < 0) {
 			return ret;
 		}
@@ -1077,30 +1067,15 @@ int libxpdma_startTransferPollingOnly(const struct libdma_per *per, int dir)
 }
 
 
-static int libxpdma_waitForChannelIntr(libxpdma_channel_t *chn, volatile int *doneFlag, time_t timeout, time_t end)
+static int libxpdma_waitForChannelIntr(libxpdma_channel_t *chn, volatile int *doneFlag, time_t deadline)
 {
 	int ret = EOK;
-	time_t condTimeout = timeout;
-	mutexLock(chn->irqLock);
 	while (*doneFlag == 0) {
-		ret = condWait(chn->cond, chn->irqLock, condTimeout);
+		ret = interrupt_queueWait(chn->irqQueue, deadline);
 		if (ret < 0) {
 			break;
 		}
-
-		if (timeout != 0) {
-			time_t now;
-			gettime(&now, NULL);
-			if (end <= now) {
-				ret = -ETIME;
-				break;
-			}
-
-			condTimeout = end - now;
-		}
 	}
-
-	mutexUnlock(chn->irqLock);
 
 	/* Channel may have been cleaned up by interrupt, in which case this function call won't do anything */
 	libdma_cleanupTransfer(chn);
@@ -1108,12 +1083,32 @@ static int libxpdma_waitForChannelIntr(libxpdma_channel_t *chn, volatile int *do
 }
 
 
+static int libxpdma_pollUntilDeadline(libxpdma_channel_t *chn, time_t deadline)
+{
+	int ret = EOK;
+	volatile uint32_t *chnBase = libdma_channelBase(chn->dma, chn->idx);
+	while (!libdma_hasChannelFinished(chnBase)) {
+		if (deadline != 0) {
+			time_t now;
+			gettime(&now, NULL);
+			if (deadline <= now) {
+				ret = -ETIME;
+				break;
+			}
+		}
+	}
+
+	libdma_cleanupTransfer(chn);
+	return ret;
+}
+
+
 int libxpdma_waitForTransaction(const struct libdma_per *per, volatile int *flagMem2Per, volatile int *flagPer2Mem, time_t timeout)
 {
-	/* Phoenix-RTOS doesn't allow us to wait on two conditionals at the same time, so we do a little trick:
-	 * if we are asked to wait on two channels, we wait on the RX channel's conditional and active poll on the TX channel.
+	/* Phoenix-RTOS doesn't allow us to wait on two queues at the same time, so we do a little trick:
+	 * if we are asked to wait on two channels, we wait on the RX channel's queue and active poll on the TX channel.
 	 * For our use cases this will be OK (no wasted time) because TX channel will usually finish before RX channel,
-	 * so after RX conditional is signalled we just check the TX channel once and exit. */
+	 * so after RX queue is signalled we just check the TX channel once and exit. */
 
 	bool doM2P = flagMem2Per != NULL;
 	bool doP2M = flagPer2Mem != NULL;
@@ -1130,6 +1125,7 @@ int libxpdma_waitForTransaction(const struct libdma_per *per, volatile int *flag
 		}
 
 		flags[1] = NULL;
+		chns[1] = NULL;
 	}
 	else if (doP2M) {
 		/* Waiting on 2 channels */
@@ -1149,29 +1145,17 @@ int libxpdma_waitForTransaction(const struct libdma_per *per, volatile int *flag
 		return EOK;
 	}
 
-	time_t end = 0;
+	time_t deadline = 0;
 	if (timeout != 0) {
 		time_t now;
 		gettime(&now, NULL);
-		end = now + timeout;
+		deadline = now + timeout;
 	}
 
-	int ret = libxpdma_waitForChannelIntr(chns[0], flags[0], timeout, end);
-	if ((ret == EOK) && (flags[1] != NULL)) {
+	int ret = libxpdma_waitForChannelIntr(chns[0], flags[0], deadline);
+	if ((ret == EOK) && (chns[1] != NULL)) {
 		/* Both RX and TX channels given - we already waited for RX, now wait for TX */
-		volatile uint32_t *chnBase = libdma_channelBase(chns[1]->dma, chns[1]->idx);
-		while (!libdma_hasChannelFinished(chnBase)) {
-			/* Wait for the other channel to finish */
-			if (timeout != 0) {
-				time_t now;
-				gettime(&now, NULL);
-				if (end <= now) {
-					ret = -ETIME;
-					libdma_cleanupTransfer(chns[1]);
-					break;
-				}
-			}
-		}
+		ret = libxpdma_pollUntilDeadline(chns[1], deadline);
 	}
 
 	return ret;
@@ -1185,29 +1169,14 @@ int libxpdma_waitPoll(const struct libdma_per *per, int dir, time_t timeout)
 		return -EINVAL;
 	}
 
-	time_t end = 0;
+	time_t deadline = 0;
 	if (timeout != 0) {
 		time_t now;
 		gettime(&now, NULL);
-		end = now + timeout;
+		deadline = now + timeout;
 	}
 
-	int ret = EOK;
-	volatile uint32_t *chnBase = libdma_channelBase(chn->dma, chn->idx);
-	while (!libdma_hasChannelFinished(chnBase)) {
-		/* Wait for the channel to finish */
-		if (timeout != 0) {
-			time_t now;
-			gettime(&now, NULL);
-			if (end <= now) {
-				ret = -ETIME;
-				libdma_cleanupTransfer(chn);
-				break;
-			}
-		}
-	}
-
-	return ret;
+	return libxpdma_pollUntilDeadline(chn, deadline);
 }
 
 
