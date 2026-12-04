@@ -25,6 +25,7 @@
 #include <sys/platform.h>
 #include <sys/time.h>
 #include <libxpdma.h>
+#include <pthread.h>
 
 #if defined(__CPU_STM32N6)
 #include "xspi_defs_n6.h"
@@ -64,7 +65,7 @@ typedef struct {
 static struct {
 	struct xspi_ctrlSetup {
 		bool configured;
-		handle_t mutex;
+		pthread_rwlock_t rwLock;
 		handle_t irq;
 		handle_t irq_mutex;
 		handle_t irq_cond;
@@ -111,20 +112,24 @@ static inline int getDevClk(int dev)
 }
 
 
-/* Note: currently libphoenix doesn't implement pthread_rwlock*, so for now we use regular mutexes
- * to implement mutual exclusion.
+/*
  * If any additional actions need to be taken when switching controller modes, they can be
- * added to this function (maybe some way to prevent accesses to Flash?) */
-static int xspi_rwlock_acquire(unsigned int idx, bool doWrite)
+ * added to this function (maybe some way to prevent other programs from accessing Flash?)
+ */
+static inline int xspi_rwlock_acquire(unsigned int idx, bool doWrite)
 {
-	(void)doWrite;
-	return mutexLock(xspi_common.ctrl[idx].mutex);
+	if (doWrite) {
+		return pthread_rwlock_wrlock(&xspi_common.ctrl[idx].rwLock);
+	}
+	else {
+		return pthread_rwlock_rdlock(&xspi_common.ctrl[idx].rwLock);
+	}
 }
 
 
-static void xspi_rwlock_release(unsigned int idx)
+static inline void xspi_rwlock_release(unsigned int idx)
 {
-	mutexUnlock(xspi_common.ctrl[idx].mutex);
+	(void)pthread_rwlock_unlock(&xspi_common.ctrl[idx].rwLock);
 }
 
 
@@ -707,27 +712,29 @@ static int xspi_initOne(unsigned int idx)
 
 	s->dma = per;
 
-	if (mutexCreate(&s->mutex) < 0) {
+	static const pthread_rwlockattr_t rwLockAttr = { .pshared = PTHREAD_PROCESS_PRIVATE };
+	ret = pthread_rwlock_init(&s->rwLock, &rwLockAttr);
+	if (ret < 0) {
 		libxpdma_releasePeripheral(per);
 		return -ENOMEM;
 	}
 
 	if (mutexCreate(&s->irq_mutex) < 0) {
 		libxpdma_releasePeripheral(per);
-		resourceDestroy(s->mutex);
+		pthread_rwlock_destroy(&s->rwLock);
 		return -ENOMEM;
 	}
 
 	if (condCreate(&s->irq_cond) < 0) {
 		libxpdma_releasePeripheral(per);
-		resourceDestroy(s->mutex);
+		pthread_rwlock_destroy(&s->rwLock);
 		resourceDestroy(s->irq_mutex);
 		return -ENOMEM;
 	}
 
 	if (interrupt(p->irq, xspi_isr, (void *)idx, s->irq_cond, &s->irq) < 0) {
 		libxpdma_releasePeripheral(per);
-		resourceDestroy(s->mutex);
+		pthread_rwlock_destroy(&s->rwLock);
 		resourceDestroy(s->irq_mutex);
 		resourceDestroy(s->irq_cond);
 		return -ENOMEM;
