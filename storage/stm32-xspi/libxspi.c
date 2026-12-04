@@ -1013,3 +1013,29 @@ int libxspi_getInfo(unsigned int devNum, libxspi_flashDef_t *info)
 	info->totalSize = (1UL << s->mem.log_chipSize);
 	return EOK;
 }
+
+
+int libxspi_freeze(unsigned int devNum)
+{
+	TRACE("%u", devNum);
+	unsigned int idx = xspi_lookupDevIdx(devNum);
+	if (idx >= N_XSPI_ACTIVE) {
+		return -ENODEV;
+	}
+	if (xspi_rwlock_acquire(idx, false) < 0) {
+		return -EBUSY;
+	}
+	return 0;
+}
+
+
+int libxspi_thaw(unsigned int devNum)
+{
+	TRACE("%u", devNum);
+	unsigned int idx = xspi_lookupDevIdx(devNum);
+	if (idx >= N_XSPI_ACTIVE) {
+		return -ENODEV;
+	}
+	xspi_rwlock_release(idx);
+	return 0;
+}

@@ -59,4 +59,10 @@ int libxspi_sync(unsigned int devNum);
 int libxspi_getInfo(unsigned int devNum, libxspi_flashDef_t *info);
 
 
+int libxspi_freeze(unsigned int devNum);
+
+
+int libxspi_thaw(unsigned int devNum);
+
+
 #endif /* _LIBXSPI_H_ */
