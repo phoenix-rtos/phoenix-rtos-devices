@@ -20,11 +20,18 @@
 #include <unistd.h>
 #include <sys/types.h>
 #include <phoenix/arch/armv8m/stm32/n6/stm32n6.h>
+#include <cdc.h>
+#include <sys/platform.h>
 
 #include "client.h"
 
 #define USB_REG(x)             *(desc_common.dc->base + x)
 #define CONF_DESC_LENGTH(addr) (((usb_configuration_desc_t *)(addr))->wTotalLength)
+
+#define SN_OTP_BASE   (0x5U)
+#define SN_WORD_COUNT (3U)
+#define SN_SIZE       (SN_WORD_COUNT * sizeof(uint32_t))
+#define SN_STR_ID     (0x03U)
 
 
 typedef struct {
@@ -39,10 +46,53 @@ static struct {
 	addr_string_desc_t str0;
 	addr_string_desc_t strMan;
 	addr_string_desc_t strProd;
+	usb_string_desc_t strSn; /* serial number */
 	addr_t hidReports;
 	usb_dc_t *dc;
 	usb_common_data_t *data;
 } __attribute__((aligned(4))) desc_common;
+
+
+static void desc_snInit(void)
+{
+	memset(&desc_common.strSn, 0, sizeof(desc_common.strSn));
+	desc_common.strSn.bDescriptorType = USB_DESC_STRING;
+	uint8_t pos = 0U;
+	for (uint8_t i = 0U; i < SN_WORD_COUNT; i++) {
+		/* get the otp word from platformctl */
+		platformctl_t pctl = { 0 };
+		pctl.action = pctl_get;
+		pctl.type = pctl_otp;
+		pctl.otp.addr = (SN_OTP_BASE) + i;
+		int ret = platformctl(&pctl);
+		if (ret != 0) {
+			return;
+		}
+		uint32_t w = pctl.otp.val;
+
+		/* iterate over bytes in BE order */
+		for (int8_t bytePos = 24; bytePos >= 0; bytePos -= 8) {
+			uint8_t b = (w >> bytePos) & 0xffU;
+
+			/* get low and high nibble */
+			uint8_t lo = b & 0xfU;
+			uint8_t hi = (b >> 4U) & 0xfU;
+
+			/* convert to hex digits */
+			lo = (lo < 10) ? (lo + (uint8_t)'0') : (lo - 10U + (uint8_t)'a');
+			hi = (hi < 10) ? (hi + (uint8_t)'0') : (hi - 10U + (uint8_t)'a');
+
+			/* emit the digits in UTF-16LE format */
+			desc_common.strSn.wData[pos++] = hi;
+			desc_common.strSn.wData[pos++] = 0x00U;
+			desc_common.strSn.wData[pos++] = lo;
+			desc_common.strSn.wData[pos++] = 0x00U;
+		}
+	}
+
+	static const uint8_t hdrsz = sizeof(desc_common.strSn.bDescriptorType) + sizeof(desc_common.strSn.bLength);
+	desc_common.strSn.bLength = pos + hdrsz;
+}
 
 
 static void desc_endptInit(usb_endpoint_desc_t *endpt)
@@ -105,6 +155,54 @@ static void desc_strInit(usb_desc_list_t *desList, size_t *localOffset, int strO
 }
 
 
+static void desc_devAdjust(usb_device_desc_t *desc)
+{
+	/* Microsoft Windows requires these classes to identify the device as a
+	 * virtual COM port */
+	desc->bDeviceClass = USB_CLASS_CDC;
+	desc->bDeviceSubClass = USB_SUBCLASS_ACM;
+
+	/* report serial number if it's available */
+	if (desc_common.strSn.bLength != 0U) {
+		desc->iSerialNumber = SN_STR_ID;
+	}
+}
+
+
+static void desc_acmAdjust(usb_desc_cdc_acm_t *desc)
+{
+	/* only advertise SET_LINE_CODING, GET_LINE_CODING, and SET_CONTROL_LINE_STATE */
+	desc->bmCapabilities = 0x2U;
+}
+
+
+static void desc_cfgAdjust(usb_configuration_desc_t *desc)
+{
+	/*
+	 * bmAttributes:
+	 *   bit 7 - reserved, must be 1 (usb 1.0 bus powered)
+	 *   bit 6 - self powered
+	 *   bit 5 - remote wakeup
+	 *   bits 0 to 4 - reserved, must be 0
+	 * advertise as bus powered without remote wakeup
+	 */
+	desc->bmAttributes = (1U << 7U);
+}
+
+
+static void desc_callAdjust(usb_desc_cdc_call_t *desc)
+{
+	/*
+	 * bmCapabilities:
+	 * bits 2 to 7 - reserved (must be 0)
+	 * bit 1 - device can send/receive call management information over a
+	 *         data class interface.
+	 * bit 0 - device handles call management itself
+	 */
+	desc->bmCapabilities = 0x00U;
+}
+
+
 int desc_init(usb_desc_list_t *desList, usb_common_data_t *usbDataIn, usb_dc_t *dcIn)
 {
 	size_t localOffset = 0;
@@ -115,6 +213,9 @@ int desc_init(usb_desc_list_t *desList, usb_common_data_t *usbDataIn, usb_dc_t *
 	desc_common.data = usbDataIn;
 
 	memset(desc_common.data->setupMem, 0, USB_BUFFER_SIZE);
+
+	/* initialize the serial number string descriptor */
+	desc_snInit();
 
 	/* Extract mandatory descriptors to mapped memory */
 	for (; desList != NULL; desList = desList->next) {
@@ -129,6 +230,7 @@ int desc_init(usb_desc_list_t *desList, usb_common_data_t *usbDataIn, usb_dc_t *
 			case USB_DESC_DEVICE:
 				desc_common.dev = (uint8_t *)vrtAddr;
 				memcpy(vrtAddr, desList->descriptor, sizeof(usb_device_desc_t));
+				desc_devAdjust((usb_device_desc_t *)vrtAddr);
 				localOffset += len;
 
 				break;
@@ -136,6 +238,7 @@ int desc_init(usb_desc_list_t *desList, usb_common_data_t *usbDataIn, usb_dc_t *
 			case USB_DESC_CONFIG:
 				desc_common.cfg = (uint8_t *)vrtAddr;
 				memcpy(vrtAddr, desList->descriptor, sizeof(usb_configuration_desc_t));
+				desc_cfgAdjust((usb_configuration_desc_t *)(vrtAddr));
 				localOffset += len;
 				break;
 
@@ -157,6 +260,12 @@ int desc_init(usb_desc_list_t *desList, usb_common_data_t *usbDataIn, usb_dc_t *
 
 			case USB_DESC_TYPE_CDC_CS_INTERFACE:
 				memcpy(vrtAddr, desList->descriptor, len);
+				if (desList->descriptor->bDescriptorSubtype == 0x02) {
+					desc_acmAdjust((usb_desc_cdc_acm_t *)vrtAddr);
+				}
+				else if (desList->descriptor->bDescriptorSubtype == 0x01) {
+					desc_callAdjust((usb_desc_cdc_call_t *)vrtAddr);
+				}
 				localOffset += len;
 				break;
 
@@ -294,8 +403,11 @@ static void desc_ReqGetDescriptor(const usb_setup_packet_t *setup)
 		else if ((setup->wValue & 0xff) == 1U) {
 			clbc_epTransmit(0, (uint8_t *)desc_common.strMan.vmStruct, MIN(desc_common.strMan.vmStruct->bLength, setup->wLength));
 		}
-		else if ((setup->wValue & 0xff) == 2U) {
+		else if (((setup->wValue & 0xff) == 2U) || ((setup->wValue & 0xffU) == 4U)) {
 			clbc_epTransmit(0, (uint8_t *)desc_common.strProd.vmStruct, MIN(desc_common.strProd.vmStruct->bLength, setup->wLength));
+		}
+		else if (((setup->wValue & 0xffU) == SN_STR_ID) && (desc_common.strSn.bLength != 0U)) {
+			clbc_epTransmit(0, (uint8_t *)&desc_common.strSn, MIN(desc_common.strSn.bLength, setup->wLength));
 		}
 		else {
 			clbc_epStall(&desc_common.data->endpts[0]);
@@ -305,6 +417,35 @@ static void desc_ReqGetDescriptor(const usb_setup_packet_t *setup)
 	else if ((setup->wValue >> 8) == USB_DESC_TYPE_HID_REPORT) {
 		clbc_epTransmit(0, (uint8_t *)desc_common.hidReports, 76);
 	}
+	else {
+		clbc_epStall(&desc_common.data->endpts[0U]);
+		desc_common.dc->ep0State = USBD_EP0_STALL;
+	}
+}
+
+
+static void desc_reqGetStatus(void)
+{
+	/*
+	 * one u16 value (extended to 4 bytes because data is read in 4 byte chunks)
+	 * bit 0: self-powered (no)
+	 * bit 1: remote wakeup (disabled)
+	 */
+	static uint8_t getStatusResp[] = { 0x00, 0x00, 0x00, 0x00 };
+	desc_common.dc->ep0State = USBD_EP0_DATA_IN;
+	clbc_epTransmit(0, getStatusResp, 2U);
+}
+
+
+static void desc_reqGetIface(void)
+{
+	/*
+	 * one u8 value equal to the alternate setting (right now only 0)
+	 * (extended to 4 bytes because data is read in 4 byte chunks)
+	 */
+	static uint8_t getIfaceResp[] = { 0x00, 0x00, 0x00, 0x00 };
+	desc_common.dc->ep0State = USBD_EP0_DATA_IN;
+	clbc_epTransmit(0, getIfaceResp, 1U);
 }
 
 
@@ -329,20 +470,36 @@ int desc_setup(const usb_setup_packet_t *setup)
 				desc_ReqGetDescriptor(setup);
 				break;
 
-			case REQ_CLEAR_FEATURE:
 			case REQ_GET_STATUS:
+				desc_reqGetStatus();
+				break;
+
 			case REQ_GET_INTERFACE:
+				desc_reqGetIface();
+				break;
+
 			case REQ_SET_INTERFACE:
-			case REQ_SET_FEATURE:
-			case REQ_SET_DESCRIPTOR:
-			case REQ_SYNCH_FRAME:
+				if (setup->wValue == 0U) {
+					/* send ZLP to ack */
+					desc_common.dc->ep0State = USBD_EP0_DATA_IN;
+					clbc_epTransmit(0U, NULL, 0U);
+				}
+				else {
+					res = -1;
+				}
 				break;
 
 			case REQ_GET_CONFIGURATION:
 				desc_common.dc->ep0State = USBD_EP0_DATA_IN;
 				desc_ReqGetConfig(setup);
 				break;
+
+			case REQ_CLEAR_FEATURE:
+			case REQ_SET_FEATURE:
+			case REQ_SET_DESCRIPTOR:
+			case REQ_SYNCH_FRAME:
 			default:
+				res = -1;
 				break;
 		}
 	}
@@ -353,12 +510,20 @@ int desc_setup(const usb_setup_packet_t *setup)
 			case CLASS_REQ_SET_CONTROL_LINE_STATE:
 				(void)desc_classSetup(setup);
 				break;
+
 			default:
+				res = -1;
 				break;
 		}
 	}
 	else {
 		res = -1;
+	}
+
+	/* stall on failures */
+	if (res < 0) {
+		desc_common.dc->ep0State = USBD_EP0_STALL;
+		clbc_epStall(&desc_common.data->endpts[0]);
 	}
 
 	return res;
@@ -444,7 +609,7 @@ void desc_epActivation(stm32n6_endpt_data_t *ep)
 		mask |= (0x7FFUL & ep->maxpacket);
 		mask |= (1UL << DOEPCTL_SD0PID);
 		mask |= ((0x3U & ep->type) << DOEPCTL_EPTYP);
-		mask |= (1UL << DIEPCTL_USBAEP);
+		mask |= (1UL << DOEPCTL_USBAEP);
 
 		USB_REG(otg_doepctl0 + ep->epNum * EP_STRIDE) = mask;
 
