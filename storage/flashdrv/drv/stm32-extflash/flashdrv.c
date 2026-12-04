@@ -88,6 +88,18 @@ static int flashdrv_mtdErase(storage_t *strg, off_t offs, size_t len)
 }
 
 
+static int flashdrv_mtdFreeze(storage_t *strg)
+{
+	return libxspi_freeze(strg->dev->ctx->devNum);
+}
+
+
+static int flashdrv_mtdThaw(storage_t *strg)
+{
+	return libxspi_thaw(strg->dev->ctx->devNum);
+}
+
+
 static const storage_mtdops_t mtdOps = {
 	.erase = flashdrv_mtdErase,
 	.unPoint = NULL,
@@ -112,8 +124,8 @@ static const storage_mtdops_t mtdOps = {
 	.resume = NULL,
 	.reboot = NULL,
 
-	.freeze = NULL,
-	.thaw = NULL,
+	.freeze = flashdrv_mtdFreeze,
+	.thaw = flashdrv_mtdThaw,
 };
 
 
