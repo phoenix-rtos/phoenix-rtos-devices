@@ -75,8 +75,7 @@ static struct {
 		bool configured;
 		pthread_rwlock_t rwLock;
 		handle_t irq;
-		handle_t irq_mutex;
-		handle_t irq_cond;
+		handle_t irqQueue;
 		const struct libdma_per *dma;
 		struct xspi_mem {
 			char name[32];
@@ -376,26 +375,28 @@ static int xspi_waitForWriteCompletion(unsigned int idx, const flash_opDefinitio
 		*(p->ctrl + xspi_ar) = opDef->addr;
 	}
 
-	mutexLock(s->irq_mutex);
+	time_t deadline = 0;
+	if (timeout_us != 0) {
+		time_t now;
+		gettime(&now, NULL);
+		deadline = now + timeout_us;
+	}
+
 	*(p->ctrl + xspi_cr) |= XSPI_CR_SMIE;
-	time_t now, end;
-	gettime(&now, NULL);
-	end = now + timeout_us;
 	while (1) {
-		condWait(s->irq_cond, s->irq_mutex, timeout_us);
+		ret = interrupt_queueWait(s->irqQueue, deadline);
 		if ((*(p->ctrl + xspi_sr) & XSPI_SR_SMF) != 0) {
+			/* Match found, but after deadline - this still counts as success */
+			ret = (ret == -ETIME) ? EOK : ret;
 			break;
 		}
 
-		gettime(&now, NULL);
-		if (end <= now) {
+		if (ret < 0) {
 			*(p->ctrl + xspi_cr) |= (1 << 1); /* Abort auto-polling */
-			ret = -ETIME;
 			break;
 		}
 	}
 
-	mutexUnlock(s->irq_mutex);
 	*(p->ctrl + xspi_fcr) = XSPI_SR_SMF;
 	return ret;
 }
@@ -729,24 +730,16 @@ static int xspi_initOne(unsigned int idx)
 		return (ret > 0) ? -ret : ret;
 	}
 
-	if (mutexCreate(&s->irq_mutex) < 0) {
+	if (interrupt_queueCreate(&s->irqQueue, PH_CLOCK_MONOTONIC) < 0) {
 		libxpdma_releasePeripheral(per);
 		pthread_rwlock_destroy(&s->rwLock);
 		return -ENOMEM;
 	}
 
-	if (condCreate(&s->irq_cond) < 0) {
+	if (interrupt(p->irq, xspi_isr, (void *)idx, s->irqQueue, &s->irq) < 0) {
 		libxpdma_releasePeripheral(per);
 		pthread_rwlock_destroy(&s->rwLock);
-		resourceDestroy(s->irq_mutex);
-		return -ENOMEM;
-	}
-
-	if (interrupt(p->irq, xspi_isr, (void *)idx, s->irq_cond, &s->irq) < 0) {
-		libxpdma_releasePeripheral(per);
-		pthread_rwlock_destroy(&s->rwLock);
-		resourceDestroy(s->irq_mutex);
-		resourceDestroy(s->irq_cond);
+		resourceDestroy(s->irqQueue);
 		return -ENOMEM;
 	}
 
