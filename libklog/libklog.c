@@ -31,8 +31,8 @@
 
 static struct {
 	char __attribute__((aligned(8))) stack[2048];
+	int klogFd;
 	libklog_write_t ttywrite;
-	struct __errno_t e;
 	volatile int enabled;
 	handle_t cond;
 	handle_t lock;
@@ -43,47 +43,41 @@ static struct {
 extern int sys_open(const char *filename, int oflag, ...);
 
 
-static void pumpthr(void *arg)
-{
-	char buf[256];
-	int fd, ret;
-	oid_t dev;
-	char *name;
-
-	dev.id = 0;
-	dev.port = 0;
-
-	_errno_new(&libklog_common.e);
-	fd = open(_PATH_KLOG, O_RDONLY);
-	if (fd < 0) {
-		/* On some architectures devFS might not be bound
-		 * to /dev directory yet, which makes /dev/kmsg path not resolvable.
-		 * To make devfs/kmsg resolvable, we need to register it first.
-		 */
-		strcpy(buf, "devfs");
-		name = strrchr(_PATH_KLOG, '/');
-		if (name == NULL) {
-			_errno_remove(&libklog_common.e);
-			endthread();
-		}
-
-		strcat(buf, name);
-
-		if (portRegister(0, buf, &dev) != 0) {
-			_errno_remove(&libklog_common.e);
-			endthread();
-		}
-
-		/* open() treats paths not starting with '/' slash as local */
-		fd = sys_open(buf, O_RDONLY, 0);
-		if (fd < 0) {
-			_errno_remove(&libklog_common.e);
-			endthread();
-		}
+static int openKlog(void) {
+	int fd = open(_PATH_KLOG, O_RDONLY);
+	if (fd >= 0) {
+		return fd;
 	}
 
+	/* On some architectures devFS might not be bound
+	 * to /dev directory yet, which makes /dev/kmsg path not resolvable.
+	 * To make devfs/kmsg resolvable, we need to register it first.
+	 */
+	char buf[sizeof(_PATH_KLOG) + sizeof("devfs")];
+	strcpy(buf, "devfs");
+	char *name = strrchr(_PATH_KLOG, '/');
+	if (name == NULL) {
+		return -1;
+	}
+	strcat(buf, name);
+
+	oid_t dev = {.id = 0, .port = 0 };
+	if (portRegister(0, buf, &dev) != 0) {
+		return -1;
+	}
+
+	/* open() treats paths not starting with '/' slash as local */
+	return sys_open(buf, O_RDONLY, 0);
+}
+
+
+static void pumpthr(void *arg)
+{
+	struct __errno_t errnoStorage;
+	_errno_new(&errnoStorage);
 	while (1) {
-		ret = read(fd, buf, sizeof(buf));
+		char buf[256];
+		int ret = read(libklog_common.klogFd, buf, sizeof(buf));
 		if (ret <= 0) {
 			if ((ret == 0) || (errno == EINTR) || (errno == EPIPE)) {
 				continue;
@@ -106,8 +100,9 @@ static void pumpthr(void *arg)
 		libklog_common.ttywrite(buf, ret);
 	}
 
-	close(fd);
-	_errno_remove(&libklog_common.e);
+	close(libklog_common.klogFd);
+	libklog_common.klogFd = -1;
+	_errno_remove(&errnoStorage);
 	endthread();
 }
 
@@ -232,10 +227,18 @@ int libklog_init(libklog_write_t clbk)
 		return err;
 	}
 
+	libklog_common.klogFd = openKlog();
+	if (libklog_common.klogFd < 0) {
+		resourceDestroy(libklog_common.lock);
+		resourceDestroy(libklog_common.cond);
+		return -EIO;
+	}
+
 	/* Pump klog messages from kernel buffer to tty driver */
 	if (beginthread(pumpthr, 4, libklog_common.stack, sizeof(libklog_common.stack), NULL) != 0) {
 		resourceDestroy(libklog_common.lock);
 		resourceDestroy(libklog_common.cond);
+		close(libklog_common.klogFd);
 		return -ENOMEM;
 	}
 
