@@ -11,92 +11,25 @@
  * %LICENSE%
  */
 
-#include <errno.h>
+#include <stdbool.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <unistd.h>
 #include <string.h>
 
 #include <flashdrv/flashsrv.h>
-#include <stm32l4-multi.h>
+#include <libxspi.h>
+#include <libxpdma.h>
 
 #define LOOKUP_RETRIES 20
 
-/* This code is basically just an adapter that interfaces flashdrv with stm32l4-multi.
- * No mutexing or argument verification takes place here, because we assume all of it will be
- * performed by multiserver according to its needs. */
 
 typedef struct _storage_devCtx_t {
-	oid_t multisrv;
 	unsigned int devNum;
-	extFlashDef_t flashDef;
+	libxspi_flashDef_t flashDef;
 } devCtx_t;
 
-
-#define CHECK(x) \
-	do { \
-		int _ret = x; \
-		if (_ret < 0) { \
-			return _ret; \
-		} \
-	} while (0)
-
-
-/* Communication with multiserver */
-
-static int flash_getConfig(devCtx_t *ctx)
-{
-	msg_t msg = {
-		.type = mtDevCtl,
-		.oid = ctx->multisrv,
-	};
-	multi_i_t *i = (multi_i_t *)msg.i.raw;
-	multi_o_t *o = (multi_o_t *)msg.o.raw;
-
-	i->type = extFlash_def;
-	i->extFlash_op.devNum = ctx->devNum;
-	CHECK(msgSend(ctx->multisrv.port, &msg));
-	CHECK(msg.o.err);
-
-	memcpy(&ctx->flashDef, &o->extFlash_def, sizeof(ctx->flashDef));
-	return 0;
-}
-
-
-static int flash_write(const devCtx_t *ctx, addr_t addr, const void *data, size_t size)
-{
-	msg_t msg = {
-		.type = mtDevCtl,
-		.oid = ctx->multisrv,
-	};
-	multi_i_t *i = (multi_i_t *)msg.i.raw;
-
-	msg.i.data = data;
-	msg.i.size = size;
-	i->type = extFlash_write;
-	i->extFlash_op.devNum = ctx->devNum;
-	i->extFlash_op.addr = addr;
-	CHECK(msgSend(ctx->multisrv.port, &msg));
-	return msg.o.err;
-}
-
-
-static int flash_read(const devCtx_t *ctx, addr_t addr, void *data, size_t size)
-{
-	msg_t msg = {
-		.type = mtDevCtl,
-		.oid = ctx->multisrv,
-	};
-	multi_i_t *i = (multi_i_t *)msg.i.raw;
-
-	msg.o.data = data;
-	msg.o.size = size;
-	i->type = extFlash_read;
-	i->extFlash_op.devNum = ctx->devNum;
-	i->extFlash_op.addr = addr;
-	CHECK(msgSend(ctx->multisrv.port, &msg));
-	return msg.o.err;
-}
+static bool stm32_xspiInitialized = false;
 
 
 /* MTD interface */
@@ -104,7 +37,7 @@ static int flash_read(const devCtx_t *ctx, addr_t addr, void *data, size_t size)
 
 static int flashdrv_mtdRead(storage_t *strg, off_t offs, void *buff, size_t len, size_t *retlen)
 {
-	int ret = flash_read(strg->dev->ctx, offs, buff, len);
+	int ret = libxspi_read(strg->dev->ctx->devNum, offs, buff, len);
 	if (ret < 0) {
 		*retlen = 0;
 	}
@@ -119,7 +52,7 @@ static int flashdrv_mtdRead(storage_t *strg, off_t offs, void *buff, size_t len,
 
 static int flashdrv_mtdWrite(storage_t *strg, off_t offs, const void *buff, size_t len, size_t *retlen)
 {
-	int ret = flash_write(strg->dev->ctx, offs, buff, len);
+	int ret = libxspi_write(strg->dev->ctx->devNum, offs, buff, len);
 	if (ret < 0) {
 		*retlen = 0;
 	}
@@ -134,22 +67,12 @@ static int flashdrv_mtdWrite(storage_t *strg, off_t offs, const void *buff, size
 
 static int flashdrv_mtdErase(storage_t *strg, off_t offs, size_t len)
 {
-	msg_t msg = {
-		.type = mtDevCtl,
-		.oid = strg->dev->ctx->multisrv,
-	};
-	multi_i_t *i = (multi_i_t *)msg.i.raw;
-
-	i->type = extFlash_erase;
-	i->extFlash_op.devNum = strg->dev->ctx->devNum;
-	i->extFlash_op.addr = offs;
-	i->extFlash_op.eraseSize = len;
-	CHECK(msgSend(strg->dev->ctx->multisrv.port, &msg));
-	if (msg.o.err < 0) {
-		return msg.o.err;
+	ssize_t ret = libxspi_erase(strg->dev->ctx->devNum, offs, len);
+	if (ret < 0) {
+		return ret;
 	}
 
-	return msg.o.err / strg->dev->mtd->erasesz;
+	return ret / strg->dev->mtd->erasesz;
 }
 
 
@@ -222,16 +145,48 @@ static storage_t *flashdrv_init(addr_t mctrlBase, addr_t flashBase)
 		return NULL;
 	}
 
-	(void)flashBase;
-	ctx->devNum = mctrlBase;
-	if (flashdrv_multiLookup(&ctx->multisrv) < 0) {
-		LOG_ERROR("multiserver not found");
+	if (mctrlBase >= libxspi_getNumDevices()) {
+		LOG_ERROR("Invalid device selected (%u)", (unsigned int)mctrlBase);
 		return NULL;
 	}
 
-	int ret = flash_getConfig(ctx);
+	(void)flashBase;
+
+	int ret;
+	if (stm32_xspiInitialized == 0) {
+		oid_t oid;
+		ret = flashdrv_multiLookup(&oid);
+		if (ret < 0) {
+			LOG_ERROR("can't connect to DMA manager: %d", ret);
+			return NULL;
+		}
+
+		const libxpdma_mgrFunctions_t *mgrFunctions;
+		ret = libxpdma_mgrConnectOid(&oid, &mgrFunctions);
+		if (ret < 0) {
+			LOG_ERROR("can't connect to DMA manager: %d", ret);
+			return NULL;
+		}
+
+		ret = libxpdma_init(mgrFunctions);
+		if (ret < 0) {
+			LOG_ERROR("DMA initialization failed: %d", ret);
+			return NULL;
+		}
+
+		ret = libxspi_init();
+		if (ret < 0) {
+			LOG_ERROR("XSPI initialization failed: %d", ret);
+			return NULL;
+		}
+
+		stm32_xspiInitialized = 1;
+	}
+
+	ctx->devNum = mctrlBase;
+	ret = libxspi_getInfo(ctx->devNum, &ctx->flashDef);
 	if (ret < 0) {
-		LOG_ERROR("flash_getConfig failed: %d", ret);
+		LOG_ERROR("libxspi_getInfo failed: %d", ret);
 		free(ctx);
 		return NULL;
 	}
