@@ -13,8 +13,18 @@
 
 #include "mce.h"
 #include <errno.h>
-#include "../common.h"
-#include "../stm32n6_base.h"
+#include <sys/platform.h>
+
+#if defined(__CPU_STM32N6)
+#include <phoenix/arch/armv8m/stm32/n6/stm32n6.h>
+
+#define MCE1_BASE ((void *)0x5802b800)
+#define MCE2_BASE ((void *)0x5802bc00)
+#define MCE3_BASE ((void *)0x5802c000)
+#define MCE4_BASE ((void *)0x5802e000)
+#else
+#error "Unknown platform"
+#endif
 
 #define MCE_SR_ENCDIS (1UL << 4)
 

@@ -1,7 +1,7 @@
 /*
  * Phoenix-RTOS
  *
- * STM32 XSPI driver header file
+ * STM32 XSPI common hardware definitions header file
  *
  * Copyright 2026 Phoenix Systems
  * Author: Jacek Maksymowicz
@@ -12,8 +12,8 @@
  */
 
 
-#ifndef _XSPI_N6_H_
-#define _XSPI_N6_H_
+#ifndef _XSPI_DEFS_H_
+#define _XSPI_DEFS_H_
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -101,6 +101,7 @@
 #define XSPI_CHIPSELECT_NCS1 0UL
 #define XSPI_CHIPSELECT_NCS2 1UL
 
+
 enum xspi_regs {
 	xspi_cr = 0x0,
 	xspi_dcr1 = 0x2,
@@ -161,4 +162,5 @@ typedef struct {
 	uint8_t isHyperbus;
 } xspi_ctrlParams_t;
 
-#endif /* _XSPI_N6_H_ */
+
+#endif /* _XSPI_DEFS_H_ */

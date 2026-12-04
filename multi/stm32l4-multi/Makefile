@@ -15,8 +15,8 @@ ifeq ($(TARGET_SUBFAMILY),stm32l4x6)
   LOCAL_SRCS += adc_l4.c flash.c
 else ifeq ($(TARGET_SUBFAMILY),stm32n6)
   LOCAL_CFLAGS += -DMULTIDRV_STACKSZ=2048
-  LOCAL_SRCS += adc_n6.c pwm_n6.c xspi/xspi_n6.c xspi/mce.c
-  DEP_LIBS += libstm32-xpdma
+  LOCAL_SRCS += adc_n6.c pwm_n6.c ext_flash_xspi.c
+  DEP_LIBS += libstm32-xpdma libstm32-xspi
 else ifeq ($(TARGET_SUBFAMILY),stm32u3)
   LOCAL_CFLAGS += -DMULTIDRV_STACKSZ=2048
   LOCAL_SRCS += adc_n6.c
