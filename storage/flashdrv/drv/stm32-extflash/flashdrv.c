@@ -152,19 +152,13 @@ static int flashdrv_multiLookup(oid_t *oid)
 static storage_t *flashdrv_init(addr_t mctrlBase, addr_t flashBase)
 {
 	(void)flashBase;
-
-	struct _storage_devCtx_t *ctx = calloc(1, sizeof(struct _storage_devCtx_t));
-	if (ctx == NULL) {
-		LOG_ERROR("out of memory");
-		return NULL;
-	}
+	int ret;
 
 	if (mctrlBase >= libxspi_getNumDevices()) {
 		LOG_ERROR("Invalid device selected (%u)", (unsigned int)mctrlBase);
 		return NULL;
 	}
 
-	int ret;
 	if (!stm32_xspiInitialized) {
 		oid_t oid;
 		ret = flashdrv_multiLookup(&oid);
@@ -193,6 +187,13 @@ static storage_t *flashdrv_init(addr_t mctrlBase, addr_t flashBase)
 		}
 
 		stm32_xspiInitialized = true;
+		atexit(libxspi_deinit);
+	}
+
+	struct _storage_devCtx_t *ctx = calloc(1, sizeof(struct _storage_devCtx_t));
+	if (ctx == NULL) {
+		LOG_ERROR("out of memory");
+		return NULL;
 	}
 
 	ctx->devNum = mctrlBase;
