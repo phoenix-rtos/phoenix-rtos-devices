@@ -36,8 +36,18 @@ typedef struct {
 size_t libxspi_getNumDevices(void);
 
 
-/* Initialize all XSPI devices in the system. `libxpdma_init` must be called before this function. */
+/*
+ * Initialize all XSPI devices in the system. `libxpdma_init` must be called before this function.
+ * This function cannot be called multiple times or resource leaks may occur.
+ */
 int libxspi_init(void);
+
+
+/*
+ * Free resources held by all XSPI devices in the system.
+ * It is recommended to register it with `atexit`, as DMA channel reservations will not be freed by the OS.
+ */
+void libxspi_deinit(void);
 
 
 ssize_t libxspi_read(unsigned int devNum, uint32_t offs, void *buff, size_t len);

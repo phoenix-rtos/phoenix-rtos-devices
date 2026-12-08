@@ -757,10 +757,36 @@ int libxspi_init(void)
 			continue;
 		}
 
-		xspi_initOne(idx);
+		int ret = xspi_initOne(idx);
+		if (ret < 0) {
+			libxspi_deinit();
+			return ret;
+		}
 	}
 
 	return EOK;
+}
+
+
+void libxspi_deinit(void)
+{
+	for (unsigned int devNum = 0; devNum < N_XSPI_CONTROLLERS; devNum++) {
+		unsigned int idx = xspi_ctrlPos[devNum];
+		if (idx >= N_XSPI_ACTIVE) {
+			continue;
+		}
+
+		struct xspi_ctrlSetup *s = &xspi_common.ctrl[idx];
+		if (!s->configured) {
+			continue;
+		}
+
+		s->configured = false;
+		resourceDestroy(s->irq);
+		resourceDestroy(s->irqQueue);
+		pthread_rwlock_destroy(&s->rwLock);
+		libxpdma_releasePeripheral(s->dma);
+	}
 }
 
 
