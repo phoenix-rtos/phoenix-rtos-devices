@@ -91,6 +91,12 @@ int spwrtr_setRoute(spwrtr_dev_t *dev, uint8_t addr, uint32_t enPorts, uint32_t 
 int spwrtr_clearRoute(spwrtr_dev_t *dev, uint8_t addr);
 
 
+/* Route every packet received on `port` to physical port `dstPort`, ignoring (and not deleting) its first byte.
+ * dstPort 0 disables static routing. Requires RTRCFG.SR (static routing enabled at synthesis/reset), -ENOTSUP otherwise.
+ * Note: the configuration port is not reachable from a statically routed port. */
+int spwrtr_setStaticRoute(spwrtr_dev_t *dev, uint8_t port, uint8_t dstPort);
+
+
 int spwrtr_resetDevice(spwrtr_dev_t *dev);
 
 
