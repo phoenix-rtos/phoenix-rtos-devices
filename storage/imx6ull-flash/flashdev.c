@@ -551,6 +551,9 @@ static const storage_mtdops_t mtdOps = {
 	.suspend = NULL,
 	.resume = NULL,
 	.reboot = NULL,
+
+	.freeze = NULL,
+	.thaw = NULL,
 };
 
 
