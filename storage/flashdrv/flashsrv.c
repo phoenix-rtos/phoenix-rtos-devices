@@ -1,16 +1,14 @@
 /*
  * Phoenix-RTOS
  *
- * GRLIB FTMCTRL Flash driver
+ * GRLIB FTMCTRL, SPIMCTRL Flash driver
  *
  * Flash server
  *
- * Copyright 2023-2025 Phoenix Systems
- * Author: Lukasz Leczkowski
+ * Copyright 2023-2026 Phoenix Systems
+ * Author: Lukasz Leczkowski, Amelia Waszkowska
  *
- * This file is part of Phoenix-RTOS.
- *
- * %LICENSE%
+ * SPDX-License-Identifier: BSD-3-Clause
  */
 
 

@@ -1,9 +1,7 @@
 /*
  * Phoenix-RTOS
  *
- * Operating system kernel
- *
- * riscv64 cache management
+ * Riscv64 cache management
  *
  * Copyright 2026 Phoenix Systems
  * Author: Lukasz Leczkowski, Amelia Waszkowska

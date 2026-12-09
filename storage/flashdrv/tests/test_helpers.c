@@ -1,14 +1,12 @@
 /*
  * Phoenix-RTOS
  *
- * GRLIB SPIMCTRL Flash server helpers
+ * GRLIB SPIMCTRL Flash server test helpers
  *
  * Copyright 2026 Phoenix Systems
  * Author: Amelia Waszkowska
  *
- * This file is part of Phoenix-RTOS.
- *
- * %LICENSE%
+ * SPDX-License-Identifier: BSD-3-Clause
  */
 
 

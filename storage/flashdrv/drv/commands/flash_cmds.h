@@ -1,16 +1,12 @@
 /*
  * Phoenix-RTOS
  *
- * Operating system loader
- *
  * General flash commands
  *
  * Copyright 2026 Phoenix Systems
  * Author: Amelia Waszkowska
  *
- * This file is part of Phoenix-RTOS.
- *
- * %LICENSE%
+ * SPDX-License-Identifier: BSD-3-Clause
  */
 
 #ifndef _FLASH_CMDS_H_

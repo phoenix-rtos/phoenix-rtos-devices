@@ -4,11 +4,9 @@
  * GRLIB SPIMCTRL Flash driver
  *
  * Copyright 2025 Phoenix Systems
- * Author: Lukasz Leczkowski
+ * Author: Lukasz Leczkowski, Amelia Waszkowska
  *
- * This file is part of Phoenix-RTOS.
- *
- * %LICENSE%
+ * SPDX-License-Identifier: BSD-3-Clause
  */
 
 
@@ -36,6 +34,9 @@
 
 #include <unistd.h>
 
+
+// #define memory_barrier() __asm__ volatile("fence r, rw" ::: "memory")
+#define memory_barrier() __asm__ volatile("fence iorw, iorw" ::: "memory")
 
 addr_t baseOfFlash;
 
@@ -185,8 +186,10 @@ static int flashdrv_mtdWrite(storage_t *strg, off_t offs, const void *buff, size
 	int ret = _flashdrv_mtdWrite(strg, offs, buff, len, &rlen);
 
 	TRACE("Absolute offset: 0x%-8llx \n", (unsigned long long)offs);
-	// void *flashPtr = (void *)(uintptr_t)(unsigned long)(offs);
-	// hal_cpuDCacheInval(flashPtr, len);
+	memory_barrier();
+	void *flashPtr = (void *)(uintptr_t)(unsigned long)(offs);
+	hal_cpuDCacheInval(flashPtr, len);
+	memory_barrier();
 #endif /* USE_CACHE */
 
 	mutexUnlock(strg->dev->ctx->lock);
@@ -260,9 +263,11 @@ static int flashdrv_mtdErase(storage_t *strg, off_t offs, size_t len)
 	res = cache_invalidate(ctx->cache, offs, end);
 #endif /* USE_CACHE */
 
-	TRACE("Absolute offset: 0x%-8llx \n", (unsigned long long)offs);
-	// void *flashPtr = (void *)(uintptr_t)(unsigned long)(offs);
-	// hal_cpuDCacheInval(flashPtr, len);
+	//TRACE("Absolute offset: 0x%-8llx \n", (unsigned long long)offs);
+	memory_barrier();
+	void *flashPtr = (void *)(uintptr_t)(unsigned long)(offs);
+	hal_cpuDCacheInval(flashPtr, len);
+	memory_barrier();
 
 	mutexUnlock(ctx->lock);
 

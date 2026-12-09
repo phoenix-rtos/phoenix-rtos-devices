@@ -8,9 +8,7 @@
  * Copyright 2026 Phoenix Systems
  * Author: Amelia Waszkowska
  *
- * This file is part of Phoenix-RTOS.
- *
- * %LICENSE%
+ * SPDX-License-Identifier: BSD-3-Clause
  */
 
 
@@ -182,7 +180,7 @@ int flash_selSpiMode(struct _storage_devCtx_t *ctx, SPIMode_t spiMode)
 {
 	if (ctx->isCfi) {
 		LOG_INFO("No other mode to select, stay in default mode \n");
-		return EOK;
+		return 0;
 	}
 	else {
 		LOG_INFO("SPI mode selection \n");

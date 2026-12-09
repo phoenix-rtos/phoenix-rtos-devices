@@ -1,14 +1,12 @@
 /*
  * Phoenix-RTOS
  *
- * GR716 test utilities
+ * GR765 test utilities
  *
- * Copyright 2020, 2023 Phoenix Systems
- * Author: Hubert Buczynski, Lukasz Leczkowski
+ * Copyright 2020-2026 Phoenix Systems
+ * Author: Hubert Buczynski, Lukasz Leczkowski, Amelia Waszkowska
  *
- * This file is part of Phoenix-RTOS.
- *
- * %LICENSE%
+ * SPDX-License-Identifier: BSD-3-Clause
  */
 
 #ifndef _GR716_FLASH_TEST_UTILS_H_
@@ -29,7 +27,7 @@ static int categoryCounter = 0;
 #define TEST_CASE(test) \
 	do { \
 		printf("\nTEST CASE %d.%d: %-20s\t", categoryCounter, testCounter++, #test); \
-		if ((test) == EOK) { \
+		if ((test) == 0) { \
 			printf("-- PASSED"); \
 		} \
 		else { \

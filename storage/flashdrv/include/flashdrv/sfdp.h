@@ -7,9 +7,7 @@
  * Copyright 2026 Phoenix Systems
  * Author: Amelia Waszkowska
  *
- * This file is part of Phoenix-RTOS.
- *
- * %LICENSE%
+ * SPDX-License-Identifier: BSD-3-Clause
  */
 
 #ifndef _FLASHDRV_SFDP_H_

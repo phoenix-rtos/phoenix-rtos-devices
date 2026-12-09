@@ -1,9 +1,7 @@
 /*
  * Phoenix-RTOS
  *
- * Operating system kernel
- *
- * riscv64 cache management
+ * Riscv64 cache management
  *
  * Copyright 2026 Phoenix Systems
  * Author: Lukasz Leczkowski, Amelia Waszkowska
@@ -21,25 +19,52 @@
  * va must have write access
  */
 
+// void hal_cpuDCacheInval(void *va, size_t size)
+// {
+// #ifdef DCACHE_BLOCK_SIZE
+// 	uintptr_t addr = (uintptr_t)va;
+// 	size_t blockSize = DCACHE_BLOCK_SIZE;
+
+// 	uintptr_t alignedAddr = addr & ~(blockSize - 1U);
+// 	uintptr_t end = (addr + size + blockSize - 1U) & ~(blockSize - 1U);
+
+// 	__asm__ __volatile__("fence w, r" ::: "memory");
+
+// 	while (alignedAddr < end) {
+// 		__asm__ __volatile__("cbo.inval (%0)" ::"r"(alignedAddr) : "memory");
+// 		alignedAddr += blockSize;
+// 	}
+
+// 	printf("cache invalidated \n");
+
+// 	__asm__ __volatile__("fence r, r" ::: "memory");
+// #else
+// 	(void)va;
+// 	(void)size;
+// #endif
+// }
+
 void hal_cpuDCacheInval(void *va, size_t size)
 {
 #ifdef DCACHE_BLOCK_SIZE
+	if (size == 0U) {
+		return;
+	}
+
 	uintptr_t addr = (uintptr_t)va;
 	size_t blockSize = DCACHE_BLOCK_SIZE;
 
 	uintptr_t alignedAddr = addr & ~(blockSize - 1U);
 	uintptr_t end = (addr + size + blockSize - 1U) & ~(blockSize - 1U);
 
-	__asm__ __volatile__("fence w, r" ::: "memory");
+	__asm__ __volatile__("fence iorw, iorw" ::: "memory");
 
 	while (alignedAddr < end) {
-		__asm__ __volatile__("cbo.inval (%0)" ::"r"(alignedAddr) : "memory");
+		__asm__ __volatile__("cbo.inval 0(%0)" :: "r"(alignedAddr) : "memory");
 		alignedAddr += blockSize;
 	}
 
-	// printf("cache invalidated \n");
-
-	__asm__ __volatile__("fence r, r" ::: "memory");
+	__asm__ __volatile__("fence iorw, iorw" ::: "memory");
 #else
 	(void)va;
 	(void)size;

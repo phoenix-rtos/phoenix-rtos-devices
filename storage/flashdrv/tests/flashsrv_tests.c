@@ -6,9 +6,7 @@
  * Copyright 2026 Phoenix Systems
  * Author: Amelia Waszkowska
  *
- * This file is part of Phoenix-RTOS.
- *
- * %LICENSE%
+ * SPDX-License-Identifier: BSD-3-Clause
  */
 
 
@@ -97,7 +95,7 @@ int test_flashsrv_verifyPartitionTable(void)
 	}
 
 	free(ptable);
-	return EOK;
+	return 0;
 }
 
 
@@ -125,7 +123,7 @@ int test_flashsrv_openClose(void)
 		return -1;
 	}
 
-	return EOK;
+	return 0;
 }
 
 
@@ -147,7 +145,7 @@ int test_flashsrv_getAttrSize(void)
 		return -1;
 	}
 
-	return EOK;
+	return 0;
 }
 
 
@@ -166,7 +164,7 @@ int test_flashsrv_getAttrInvalidType(void)
 		return -1;
 	}
 
-	return EOK;
+	return 0;
 }
 
 
@@ -193,7 +191,7 @@ int test_flashsrv_writeAndReadPage(void)
 	}
 #endif /* TRIPLE_REDUNDANCY_MODE */
 
-	return EOK;
+	return 0;
 }
 
 
@@ -219,7 +217,7 @@ int test_flashsrv_writeAndReadPageSequence(void)
 	}
 #endif /* TRIPLE_REDUNDANCY_MODE */
 
-	return EOK;
+	return 0;
 }
 
 
@@ -248,7 +246,7 @@ int test_flashsrv_writeAndReadUnaligned(void)
 	}
 #endif /* TRIPLE_REDUNDANCY_MODE */
 
-	return EOK;
+	return 0;
 }
 
 
@@ -330,7 +328,7 @@ int test_flashsrv_eraseVerification(void)
 	}
 #endif /* TRIPLE_REDUNDANCY_MODE */
 
-	return EOK;
+	return 0;
 }
 
 
@@ -394,7 +392,7 @@ int test_flashsrv_erasePartition(void)
 	}
 
 	LOG_INFO("erasePartition test PASSED on %s", part_path);
-	return EOK;
+	return 0;
 }
 
 
@@ -447,7 +445,7 @@ int test_flashsrv_eraseChip(void)
 	}
 
 	LOG_INFO("eraseChip test PASSED");
-	return EOK;
+	return 0;
 }
 
 
@@ -475,7 +473,7 @@ int test_flashsrv_writeCrossPageBoundary(void)
 	}
 #endif /* TRIPLE_REDUNDANCY_MODE */
 
-	return EOK;
+	return 0;
 }
 
 
@@ -504,7 +502,7 @@ int test_flashsrv_highAddressBoundary(void)
 	}
 #endif /* TRIPLE_REDUNDANCY_MODE */
 
-	return EOK;
+	return 0;
 }
 
 
@@ -543,7 +541,7 @@ int test_flashsrv_invalidOffsetBounds(void)
 		return -1;
 	}
 
-	return EOK;
+	return 0;
 }
 
 
@@ -569,7 +567,7 @@ int test_flashsrv_unsupportedMsgType(void)
 		return -1;
 	}
 
-	return EOK;
+	return 0;
 }
 
 
@@ -589,6 +587,7 @@ int test_setSPIMode(void)
 
 	for (int i = 0; i < SPI_MAX; i++) {
 
+		usleep(1000);
 		if (setSPI(oid, i) < 0) {
 			LOG_ERROR("setSPI failed \n");
 			return -1;
@@ -664,7 +663,7 @@ int test_setSPIMode(void)
 		}
 	}
 
-	return EOK;
+	return 0;
 }
 
 
@@ -695,7 +694,7 @@ int test_setSPIModeDifferentPartition(void)
 		return -1;
 	}
 
-	return EOK;
+	return 0;
 }
 
 
@@ -719,7 +718,7 @@ int test_readBenchmark(void)
 	LOG_INFO("=== START READ BENCHMARK (%u bytes) ===", BENCH_BUF_SIZE);
 
 	/* Test BSPI */
-	if (setSPI(oid, BSPI) != EOK) {
+	if (setSPI(oid, BSPI) != 0) {
 		LOG_ERROR("Failed to set BSPI mode");
 		free(benchBuff);
 		return -1;
@@ -740,7 +739,7 @@ int test_readBenchmark(void)
 	LOG_INFO("[BSPI  1-1-1] Time: %6llu us | Speed: %6.2f MB/s", (unsigned long long)timeUs, speedMBs);
 
 	// /* Test QSPI */
-	// if (setSPI(oid, QSPI) != EOK) {
+	// if (setSPI(oid, QSPI) != 0) {
 	// 	LOG_ERROR("Failed to set QSPI mode");
 	// 	free(benchBuff);
 	// 	return -1;
@@ -763,7 +762,7 @@ int test_readBenchmark(void)
 	LOG_INFO("=== END READ BENCHMARK ===");
 
 	free(benchBuff);
-	return EOK;
+	return 0;
 }
 
 
@@ -816,5 +815,5 @@ int test_writeBenchmark(void)
 
 	free(txBuff);
 	free(rxBuff);
-	return EOK;
+	return 0;
 }
