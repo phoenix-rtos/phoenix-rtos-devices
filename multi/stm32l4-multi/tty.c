@@ -25,7 +25,8 @@
 #include <sys/threads.h>
 #include <sys/time.h>
 #include <libtty.h>
-#include <libtty-lf-fifo.h>
+
+#include "lf-fifo.h"
 
 #if defined(__CPU_STM32L4X6)
 #include "libmulti/libdma.h"
