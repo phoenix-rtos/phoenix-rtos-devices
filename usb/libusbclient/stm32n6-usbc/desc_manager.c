@@ -108,30 +108,24 @@ static void desc_endptInit(usb_endpoint_desc_t *endpt)
 	uint8_t epNum = endpt->bEndpointAddress & 0x7U;
 	stm32n6_endpt_t *ep = &desc_common.data->endpts[epNum];
 	uint8_t dir = ((endpt->bEndpointAddress & (1U << 7)) > 0U) ? 1U : 0U;
+	uint8_t type = endpt->bmAttributes & 0x03U;
+
+	/* Non-isochronous endpoints cannot have max packet size > 64 in Full-Speed */
+	if ((type != USB_EP_TYPE_ISOC) && (endpt->wMaxPacketSize > 64U)) {
+		endpt->wMaxPacketSize = 64U;
+	}
 
 	if (dir == 1U) {
 		ep->in.maxpacket = endpt->wMaxPacketSize;
-		ep->in.type = endpt->bmAttributes & 0x03;
+		ep->in.type = type;
 		ep->in.is_in = 1U;
 		ep->in.epNum = epNum;
-
-		/*
-		 * Descriptors are configured for HS device, right now
-		 * we are FS device so overwriting max packet value.
-		 */
-		if (ep->in.type == 2U) {
-			ep->in.maxpacket = 0x40UL;
-		}
 	}
 	else {
 		ep->out.maxpacket = endpt->wMaxPacketSize;
-		ep->out.type = endpt->bmAttributes & 0x03;
+		ep->out.type = type;
 		ep->out.is_in = 0U;
 		ep->out.epNum = epNum;
-
-		if (ep->out.type == 2U) {
-			ep->out.maxpacket = 0x40UL;
-		}
 	}
 }
 
@@ -236,7 +230,7 @@ int desc_init(usb_desc_list_t *desList, usb_common_data_t *usbDataIn, usb_dc_t *
 			case USB_DESC_ENDPOINT:
 				memcpy(vrtAddr, desList->descriptor, len);
 				localOffset += len;
-				desc_endptInit((usb_endpoint_desc_t *)desList->descriptor);
+				desc_endptInit((usb_endpoint_desc_t *)vrtAddr);
 				break;
 
 			case USB_DESC_TYPE_HID:
