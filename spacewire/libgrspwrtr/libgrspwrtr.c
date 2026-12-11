@@ -60,8 +60,8 @@
 
 #define SPWRTR_PCTRL_RD_SHIFT 24
 #define SPWRTR_PCTRL_RD_MASK  BITS(SPWRTR_PCTRL_RD_SHIFT, 31) /* run state clock divisor */
-#define SPWRTR_PCTRL_ST       BIT(21)                         /* status transmission enable */
-#define SPWRTR_PCTRL_SR       BIT(20)                         /* status reception enable */
+#define SPWRTR_PCTRL_ST       BIT(21)                         /* static routing enable */
+#define SPWRTR_PCTRL_SR       BIT(20)                         /* spill-if-not-ready */
 #define SPWRTR_PCTRL_AD       BIT(19)                         /* address detect enable */
 #define SPWRTR_PCTRL_LR       BIT(18)                         /* link reset */
 #define SPWRTR_PCTRL_PL       BIT(17)                         /* port link enable */
@@ -81,6 +81,10 @@
 #define SPWRTR_PCTRL_AS       BIT(2)                          /* auto-start enable */
 #define SPWRTR_PCTRL_LS       BIT(1)                          /* link start */
 #define SPWRTR_PCTRL_LD       BIT(0)                          /* link disable */
+
+#define SPWRTR_PCTRL2_SD_SHIFT 1
+#define SPWRTR_PCTRL2_SD_MASK  BITS(SPWRTR_PCTRL2_SD_SHIFT, 5) /* static route destination */
+#define SPWRTR_PCTRL2_SC       BIT(0)                          /* static route uses RTPMAP of SD */
 
 #define SPWRTR_PSTS_PT_SHIFT 30
 #define SPWRTR_PSTS_PT_MASK  BITS(SPWRTR_PSTS_PT_SHIFT, 31) /* port type */
@@ -310,6 +314,43 @@ int spwrtr_clearRoute(spwrtr_dev_t *dev, uint8_t addr)
 	}
 
 	dev->regs->rtpmap[addr] = 0;
+
+	return 0;
+}
+
+
+int spwrtr_setStaticRoute(spwrtr_dev_t *dev, uint8_t port, uint8_t dstPort)
+{
+	if (!spwrtr_isPort(dev, port) || ((dstPort != 0U) && !spwrtr_isPort(dev, dstPort)) || (dstPort == port)) {
+		return -EINVAL;
+	}
+
+	if ((dev->regs->rtrcfg & SPWRTR_RTRCFG_SR) == 0U) {
+		LOG_ERROR("static routing disabled in hardware (STATICROUTEEN)");
+		return -ENOTSUP;
+	}
+
+	/* Disable static routing while the destination is modified */
+	dev->regs->pctrl[port] &= ~SPWRTR_PCTRL_ST;
+
+	if (dstPort == 0U) {
+		TRACE("port: %u static routing disabled", port);
+		return 0;
+	}
+
+	uint32_t pctrl2 = dev->regs->pctrl2[port];
+	pctrl2 &= ~(SPWRTR_PCTRL2_SD_MASK | SPWRTR_PCTRL2_SC);
+	pctrl2 |= ((uint32_t)dstPort << SPWRTR_PCTRL2_SD_SHIFT) & SPWRTR_PCTRL2_SD_MASK;
+	dev->regs->pctrl2[port] = pctrl2;
+
+	dev->regs->pctrl[port] |= SPWRTR_PCTRL_ST;
+
+	if ((dev->regs->pctrl[port] & SPWRTR_PCTRL_ST) == 0U) {
+		LOG_ERROR("port %u: static routing enable did not stick", port);
+		return -EIO;
+	}
+
+	TRACE("port: %u static route -> %u", port, dstPort);
 
 	return 0;
 }
