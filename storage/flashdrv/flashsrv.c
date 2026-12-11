@@ -25,6 +25,7 @@
 #include <sys/file.h>
 #include <sys/threads.h>
 #include <posix/utils.h>
+#include <sys/ioctl.h>
 
 #include <ptable.h>
 #include <storage/storage.h>
@@ -148,6 +149,40 @@ static int flashsrv_getAttr(storage_t *strg, int type, long long *attr)
 }
 
 
+static int flashsrv_devctl(msg_t *msg)
+{
+	id_t id;
+	unsigned long req;
+	ioctl_unpack(msg, &req, &id);
+	storage_t *strg = storage_get((int)id);
+	if (strg == NULL) {
+		return -EINVAL;
+	}
+	switch (req) {
+		case FIFREEZE:
+			if ((strg->dev == NULL) || (strg->dev->mtd == NULL) || (strg->dev->mtd->ops == NULL)) {
+				return -EINVAL;
+			}
+			if (strg->dev->mtd->ops->freeze == NULL) {
+				return -ENOSYS;
+			}
+			return strg->dev->mtd->ops->freeze(strg);
+
+		case FITHAW:
+			if ((strg->dev == NULL) || (strg->dev->mtd == NULL) || (strg->dev->mtd->ops == NULL)) {
+				return -EINVAL;
+			}
+			if (strg->dev->mtd->ops->thaw == NULL) {
+				return -ENOSYS;
+			}
+			return strg->dev->mtd->ops->thaw(strg);
+
+		default:
+			return -ENOSYS;
+	}
+}
+
+
 static void flashsrv_msgHandler(void *arg, msg_t *msg)
 {
 	storage_t *strg;
@@ -201,6 +236,11 @@ static void flashsrv_msgHandler(void *arg, msg_t *msg)
 		case mtMountPoint:
 			TRACE("mtMountPoint: id: %ju", (uintmax_t)msg->oid.id);
 			msg->o.err = storage_mountpoint(storage_get(msg->oid.id), &omnt->oid);
+			break;
+
+		case mtDevCtl:
+			TRACE("mtDevCtl: id: %ju", (uintmax_t)msg->oid.id);
+			msg->o.err = flashsrv_devctl(msg);
 			break;
 
 		default:

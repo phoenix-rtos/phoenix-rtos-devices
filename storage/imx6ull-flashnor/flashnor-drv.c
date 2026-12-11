@@ -104,6 +104,9 @@ int flashnor_drvInit(const flashnor_info_t *info, storage_t *storage)
 		.suspend = NULL,
 		.resume = NULL,
 		.reboot = NULL,
+
+		.freeze = NULL,
+		.thaw = NULL,
 	};
 
 	if (storage->parent == NULL) {
