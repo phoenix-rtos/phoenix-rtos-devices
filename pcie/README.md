@@ -1,15 +1,65 @@
-# PCI Express Driver
+# Description
+This library delivers basic functionality of the PCIe fabric used by device drivers. PCIe device drivers may require complex interrupt handling with low latency, so the library is linked statically into the process (or library) acting as the device driver. It provides:
+1. Root complex and link bring-up.
+2. Enumeration of the PCIe fabric (bridges, multi-function devices).
+3. Allocation and mapping of BARs for each endpoint.
+4. Configuration space and capability access.
+5. A thread for interrupt handling (MSI; INTx is received but not dispatched, MSI-X not supported).
 
-This driver is split into several modules:
-- `/sbin/pcie` - platform-agnostic server
-- Zynq UltraScale+ platform drivers:
-  - `pcie-xilinx-nwl` - controls the PCI Express peripheral in the Processing Subsystem (PS)
-  - `pcie-xilinx-axi` - controls the PCI Express peripheral instantiated in Programmable Logic (PL)
-- board-specific support:
-  - `tebf0808` – provides initialisation code for the TEBF0808 baseboard, setting up the reference clock and PHY.
+All exported names use the `pcie_` / `PCIE_` prefix, so the public header can be included together with Linux compatibility headers (`pci_*` / `PCI_*`).
 
-## Configuration
+# Layout
+| File | Content |
+|---|---|
+| `include/pci_core/pci.h` | Public API |
+| `include/pci_core/pcie_regs.h` | Configuration space and capability definitions |
+| `pcie_rc.h` | Root complex driver interface (`pcie_rcOps_t`, `pcie_rc_t`) and the RC table |
+| `pcie_priv.h` | Context structure and internal prototypes |
+| `pcie_ecam.h` | Inline register / ECAM accessors (ISR safe) |
+| `pcie_core.c` | Init/teardown over the RC table, config space access, capabilities, lookup |
+| `pcie_enum.c` | Enumeration, bridge setup, BAR allocation |
+| `pcie_irq.c` | MSI allocation, irq thread, dispatching |
+| `xilinx/` | Xilinx AXI PCIe (PCIe 3.0 AXI bridge) root complex driver: reset, setup, link status, ISR |
+| `target/<family>/pcie_io.h` | Target specific MMIO accessors and barriers |
+| `target/<family>/pcie_rctable.c` | Root complexes present on the target (driver, addresses, irq, BAR/MSI windows) |
+| `pcie.c` | `pcie` smoke test binary - enumerates and prints the fabric |
 
-Configuration is driven by:
-1. Environment variables stored in the `build.project` file
-2. Pre-processor macros defined in `board_config.h` file
+# Root complexes
+`pcie_init()` walks `pcie_rcTable[]` and brings up every root complex in it, a failing one is logged and skipped. Each initialized root complex gets its own context, the next one is returned by `pcie_nextCtx()`.
+
+To add a controller:
+1. Implement `pcie_rcOps_t` (see `pcie_rc.h` and `xilinx/pcie_xilinx.c`). The ISR puts endpoint interrupts into the context irq queue and ORs driver-defined bits into `ctrlEvents`, which are handed to `irqService` in the irq thread.
+2. Add an entry to `target/<family>/pcie_rctable.c` and the driver sources to the `Makefile`.
+
+# Using the library
+```c
+#include <pci_core/pci.h>
+
+pcie_ctx_t *ctx;
+if (pcie_init(&ctx) < 0) {
+	/* link down or out of resources */
+}
+
+pcie_dev_t *dev = pcie_findDev(ctx, 0x1f9d, PCIE_ANY_ID, NULL);
+/* dev->bus/dev/func, dev->bar[i].phys/virt/size/flags, dev->vendor/device ... */
+
+uint16_t cmd = pcie_cfgRead16(dev, 0x04);
+uint8_t msi = pcie_findCap(dev, 0x05);
+```
+
+`pcie_nextDev()` iterates over all devices depth-first. `dev->priv` is free for the owner (e.g. a Linux compatibility `struct pci_dev`).
+
+# Interrupts
+## Legacy
+Currently there is no mechanism of finding which device signalled an interrupt in legacy mode. This would require:
+1. Finding which interrupt line was asserted.
+2. Getting all devices that have this interrupt line assigned.
+3. Running interrupt handler for each device.
+
+## MSI
+Call `pcie_msiEnable(dev, handler, arg)`. The handler runs in the PCIe irq thread context (not in the ISR). Only a single vector per device is supported for now.
+
+# Notes
+1. This driver depends on `liblog` from `phoenix-rtos-corelibs`. Logs are written to `pcie_root.log`.
+2. Many PCIe features are not implemented, but `pcie_findCap` / `pcie_findExtCap` and the config space accessors give access to everything else.
+3. Every bridge forwards the whole prefetchable window - correct for a linear topology only.
