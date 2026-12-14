@@ -11,15 +11,21 @@
  * %LICENSE%
  */
 
+#include <board_config.h>
 
 #include <sys/pwman.h>
 #include <errno.h>
 #include <stdint.h>
+#include <assert.h>
 
 #include "../common.h"
 #include "libmulti/libdma.h"
 #include "libmulti/libspi.h"
 
+/* board config define that allows compiling libspi without dma code, reducing firmware size */
+#ifndef LIBSPI_USE_DMA
+#define LIBSPI_USE_DMA 1
+#endif
 
 /* clang-format off */
 enum { cr1 = 0, cr2 = 2, sr = 4, dr = 6, crcpr = 8, rxcrcr = 10, txcrcr = 12 };
@@ -111,7 +117,7 @@ int libspi_transaction(libspi_ctx_t *ctx, int dir, unsigned char cmd, unsigned i
 		libspi_readwrite(ctx, 0);
 	}
 
-	if ((bufflen >= 6) && (ctx->per != NULL)) {
+	if (LIBSPI_USE_DMA && (bufflen >= 6) && (ctx->per != NULL)) {
 		libspi_readwriteDma(ctx, ibuff, obuff, bufflen);
 	}
 	else {
@@ -185,17 +191,17 @@ int libspi_configure(libspi_ctx_t *ctx, char mode, char bdiv, int enable)
 
 int libspi_init(libspi_ctx_t *ctx, unsigned int spi, int useDma)
 {
-	int err;
-
 	if ((spi > spi3) || (ctx == NULL)) {
 		return -1;
 	}
 
 	ctx->base = (void *)spiinfo[spi - spi1].base;
 
-	if (useDma != 0) {
+	assert((LIBSPI_USE_DMA == 1) || (useDma == 0));
+
+	if (LIBSPI_USE_DMA && useDma != 0) {
 		libdma_init();
-		err = libdma_acquirePeripheral(dma_spi, spi - spi1, &ctx->per);
+		int err = libdma_acquirePeripheral(dma_spi, spi - spi1, &ctx->per);
 		if (err < 0) {
 			return err;
 		}
