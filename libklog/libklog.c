@@ -29,8 +29,14 @@
 
 #define ERROR_MSG "libklog: Fatal error, exiting\n"
 
+#ifndef LIBKLOG_THREAD_STACK_SIZE
+#error "LIBKLOG_THREAD_STACK_SIZE not defined!"
+#endif
+
+static char __attribute__((aligned(8))) libklogStack[LIBKLOG_THREAD_STACK_SIZE];
+
+
 static struct {
-	char __attribute__((aligned(8))) stack[2048];
 	libklog_write_t ttywrite;
 	struct __errno_t e;
 	volatile int enabled;
@@ -233,7 +239,7 @@ int libklog_init(libklog_write_t clbk)
 	}
 
 	/* Pump klog messages from kernel buffer to tty driver */
-	if (beginthread(pumpthr, 4, libklog_common.stack, sizeof(libklog_common.stack), NULL) != 0) {
+	if (beginthread(pumpthr, 4, libklogStack, sizeof(libklogStack), NULL) != 0) {
 		resourceDestroy(libklog_common.lock);
 		resourceDestroy(libklog_common.cond);
 		return -ENOMEM;
