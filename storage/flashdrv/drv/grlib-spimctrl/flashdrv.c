@@ -185,8 +185,8 @@ static int flashdrv_mtdWrite(storage_t *strg, off_t offs, const void *buff, size
 	int ret = _flashdrv_mtdWrite(strg, offs, buff, len, &rlen);
 
 	TRACE("Absolute offset: 0x%-8llx \n", (unsigned long long)offs);
-	// void *flashPtr = (void *)(uintptr_t)(unsigned long)(offs);
-	// hal_cpuDCacheInval(flashPtr, len);
+	void *flashPtr = (void *)(uintptr_t)(unsigned long)(offs);
+	hal_cpuDCacheInval(flashPtr, len);
 #endif /* USE_CACHE */
 
 	mutexUnlock(strg->dev->ctx->lock);
@@ -261,9 +261,8 @@ static int flashdrv_mtdErase(storage_t *strg, off_t offs, size_t len)
 #endif /* USE_CACHE */
 
 	TRACE("Absolute offset: 0x%-8llx \n", (unsigned long long)offs);
-	// void *flashPtr = (void *)(uintptr_t)(unsigned long)(offs);
-	// hal_cpuDCacheInval(flashPtr, len);
-
+	void *flashPtr = (void *)(uintptr_t)(unsigned long)(offs);
+	hal_cpuDCacheInval(flashPtr, len);
 	mutexUnlock(ctx->lock);
 
 	return res;

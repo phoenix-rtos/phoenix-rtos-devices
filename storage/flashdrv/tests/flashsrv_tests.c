@@ -739,26 +739,26 @@ int test_readBenchmark(void)
 	double speedMBs = (timeUs > 0) ? (double)BENCH_BUF_SIZE / (double)timeUs : 0.0;
 	LOG_INFO("[BSPI  1-1-1] Time: %6llu us | Speed: %6.2f MB/s", (unsigned long long)timeUs, speedMBs);
 
-	// /* Test QSPI */
-	// if (setSPI(oid, QSPI) != EOK) {
-	// 	LOG_ERROR("Failed to set QSPI mode");
-	// 	free(benchBuff);
-	// 	return -1;
-	// }
+	/* Test QSPI */
+	if (setSPI(oid, QSPI) != 0) {
+		LOG_ERROR("Failed to set QSPI mode");
+		free(benchBuff);
+		return -1;
+	}
 
-	// tStart = get_time_us();
-	// res = readFromFlash(oid, testAddr, benchBuff, BENCH_BUF_SIZE);
-	// tEnd = get_time_us();
+	tStart = get_time_us();
+	res = readFromFlash(oid, testAddr, benchBuff, BENCH_BUF_SIZE);
+	tEnd = get_time_us();
 
-	// if (res != (int)BENCH_BUF_SIZE) {
-	// 	LOG_ERROR("[QSPI  4-4-4] Read failed");
-	// 	free(benchBuff);
-	// 	return -1;
-	// }
+	if (res != (int)BENCH_BUF_SIZE) {
+		LOG_ERROR("[QSPI  4-4-4] Read failed");
+		free(benchBuff);
+		return -1;
+	}
 
-	// timeUs = tEnd - tStart;
-	// speedMBs = (timeUs > 0) ? (double)BENCH_BUF_SIZE / (double)timeUs : 0.0;
-	// LOG_INFO("[QSPI  4-4-4] Time: %6llu us | Speed: %6.2f MB/s", (unsigned long long)timeUs, speedMBs);
+	timeUs = tEnd - tStart;
+	speedMBs = (timeUs > 0) ? (double)BENCH_BUF_SIZE / (double)timeUs : 0.0;
+	LOG_INFO("[QSPI  4-4-4] Time: %6llu us | Speed: %6.2f MB/s", (unsigned long long)timeUs, speedMBs);
 
 	LOG_INFO("=== END READ BENCHMARK ===");
 
@@ -803,14 +803,14 @@ int test_writeBenchmark(void)
 		return res;
 	}
 
-	// /* Test QSPI */
-	// res = run_write_test_mode(oid, QSPI, "QSPI  4-4-4", txBuff, rxBuff);
-	// if (res < 0) {
-	// 	LOG_ERROR("QSPI write benchmark failed");
-	// 	free(txBuff);
-	// 	free(rxBuff);
-	// 	return res;
-	// }
+	/* Test QSPI */
+	res = run_write_test_mode(oid, QSPI, "QSPI  4-4-4", txBuff, rxBuff);
+	if (res < 0) {
+		LOG_ERROR("QSPI write benchmark failed");
+		free(txBuff);
+		free(rxBuff);
+		return res;
+	}
 
 	LOG_INFO("=== END WRITE BENCHMARK ===");
 

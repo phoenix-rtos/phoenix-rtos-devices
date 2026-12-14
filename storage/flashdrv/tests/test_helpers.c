@@ -477,7 +477,7 @@ int run_write_test_mode(oid_t oid, SPIMode_t mode, const char *modeName, const u
 								modeName, i, txBuff[i], rxBuff[i]);
 					}
 					else {
-						LOG_INFO("[%s] Retry succeeded at +0x%zx! Second read was correct.", modeName, i);
+						LOG_ERROR("[%s] Retry succeeded at +0x%zx! Second read was correct.", modeName, i);
 					}
 				}
 				else {
@@ -493,5 +493,5 @@ int run_write_test_mode(oid_t oid, SPIMode_t mode, const char *modeName, const u
 	}
 
 	LOG_INFO("[%s] Data verified successfully!", modeName);
-	return EOK;
+	return 0;
 }

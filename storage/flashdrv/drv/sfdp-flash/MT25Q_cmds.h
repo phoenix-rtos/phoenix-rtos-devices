@@ -20,6 +20,7 @@
 /* Read Registers */
 
 #define FLASH_CMD_RDEVCR 0x65u /* Read Enhanced Volatile Configuration Register */
+#define FLASH_CMD_RDVCR  0x85u /* Read Volatile Configuration Register */
 
 
 /* Write Registers */

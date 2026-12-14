@@ -7,9 +7,7 @@
  * Copyright 2026 Phoenix Systems
  * Author: Lukasz Leczkowski, Amelia Waszkowska
  *
- * This file is part of Phoenix-RTOS.
- *
- * %LICENSE%
+ * SPDX-License-Identifier: BSD-3-Clause
  */
 
 
@@ -120,7 +118,7 @@ static int nor_writeEnable(struct spimctrl *spimctrl, int enable)
 	uint8_t status = 0;
 	const uint8_t cmd = (enable == 1) ? FLASH_CMD_WREN : FLASH_CMD_WRDI;
 
-	res = nor_waitBusy(spimctrl, 0);
+	res = nor_waitBusy(spimctrl, 100);
 	if (res < 0) {
 		return res;
 	}
@@ -132,12 +130,12 @@ static int nor_writeEnable(struct spimctrl *spimctrl, int enable)
 	xfer.dataLen = 0;
 
 	res = spimctrl_xfer(spimctrl, &xfer);
-	if (res < EOK) {
+	if (res < 0) {
 		return res;
 	}
 
 	res = nor_readStatus(spimctrl, &status);
-	if (res < EOK) {
+	if (res < 0) {
 		return res;
 	}
 
@@ -147,7 +145,7 @@ static int nor_writeEnable(struct spimctrl *spimctrl, int enable)
 		return -EIO;
 	}
 
-	return EOK;
+	return 0;
 }
 
 
@@ -166,11 +164,11 @@ static int nor_selectAddressMode(struct spimctrl *spimctrl)
 	xfer.dataLen = 0;
 
 	res = spimctrl_xfer(spimctrl, &xfer);
-	if (res < EOK) {
+	if (res < 0) {
 		return res;
 	}
 
-	return EOK;
+	return 0;
 #else
 	int res;
 	struct xferOp xfer;
@@ -184,11 +182,11 @@ static int nor_selectAddressMode(struct spimctrl *spimctrl)
 	xfer.dataLen = 0;
 
 	res = spimctrl_xfer(spimctrl, &xfer);
-	if (res < EOK) {
+	if (res < 0) {
 		return res;
 	}
 
-	return EOK;
+	return 0;
 #endif /* USE_4BYTE_MODE */
 }
 
@@ -223,12 +221,12 @@ static int nor_writeEAR(struct spimctrl *spimctrl, uint8_t value)
 	xfer.dataLen = 1;
 
 	res = spimctrl_xfer(spimctrl, &xfer);
-	if (res < EOK) {
+	if (res < 0) {
 		return res;
 	}
 
 	res = nor_readEAR(spimctrl, &spimctrl->ear);
-	if (res < EOK) {
+	if (res < 0) {
 		return res;
 	}
 
@@ -236,13 +234,13 @@ static int nor_writeEAR(struct spimctrl *spimctrl, uint8_t value)
 		return -EIO;
 	}
 
-	return EOK;
+	return 0;
 }
 
 
 static int nor_validateEar(struct spimctrl *spimctrl, uint32_t addr)
 {
-	int res = EOK;
+	int res = 0;
 	const uint8_t desiredEar = (addr >> 24) & 0xffu;
 
 	if (desiredEar != spimctrl->ear) {
@@ -259,21 +257,24 @@ int nor_waitBusy(struct spimctrl *spimctrl, time_t timeout)
 	time_t now, end;
 	(void)gettime(&end, NULL);
 
+	// end += timeout * 10000;
 	end += timeout * 1000;
 
+	
 	do {
 		res = nor_readStatus(spimctrl, &status);
-		if (res < EOK) {
+		if (res < 0) {
 			return res;
 		}
 
 		(void)gettime(&now, NULL);
+
 		if ((timeout > 0) && (now > end)) {
 			return -ETIME;
 		}
 	} while ((status & FLASH_SR_WIP) != 0);
 
-	return EOK;
+	return 0;
 }
 
 
@@ -312,7 +313,7 @@ int nor_eraseDie(const struct _storage_devCtx_t *ctx, time_t timeout, uint8_t se
 		cmd[3] = addr & 0xff;
 
 		res = nor_validateEar(ctx->spimctrl, addr);
-		if (res < EOK) {
+		if (res < 0) {
 			return res;
 		}
 
@@ -332,7 +333,7 @@ int nor_eraseDie(const struct _storage_devCtx_t *ctx, time_t timeout, uint8_t se
 	}
 
 	res = nor_writeEnable(ctx->spimctrl, write_enable);
-	if (res < EOK) {
+	if (res < 0) {
 		return res;
 	}
 
@@ -341,7 +342,7 @@ int nor_eraseDie(const struct _storage_devCtx_t *ctx, time_t timeout, uint8_t se
 	xfer.dataLen = 0;
 
 	res = spimctrl_xfer(ctx->spimctrl, &xfer);
-	if (res < EOK) {
+	if (res < 0) {
 		return res;
 	}
 
@@ -359,7 +360,7 @@ int nor_eraseChip(const struct _storage_devCtx_t *ctx, time_t timeout)
 		LOG_INFO("Erasing single chip device \n");
 
 		res = nor_writeEnable(ctx->spimctrl, write_enable);
-		if (res < EOK) {
+		if (res < 0) {
 			return res;
 		}
 
@@ -370,7 +371,7 @@ int nor_eraseChip(const struct _storage_devCtx_t *ctx, time_t timeout)
 		xfer.dataLen = 0;
 
 		res = spimctrl_xfer(ctx->spimctrl, &xfer);
-		if (res < EOK) {
+		if (res < 0) {
 			return res;
 		}
 
@@ -379,7 +380,7 @@ int nor_eraseChip(const struct _storage_devCtx_t *ctx, time_t timeout)
 	else if (flashInfo[activeDeviceIdx].stacked == 2) {
 		LOG_INFO("Erasing stacked device \n");
 		res = nor_eraseDie(ctx, timeout, 0);
-		if (res < EOK) {
+		if (res < 0) {
 			return res;
 		}
 		res = nor_eraseDie(ctx, timeout, 1);
@@ -403,7 +404,7 @@ int nor_eraseSubSector(struct spimctrl *spimctrl, addr_t addr, time_t timeout)
 		cmd[3] = addr & 0xff;
 
 		res = nor_validateEar(spimctrl, addr);
-		if (res < EOK) {
+		if (res < 0) {
 			return res;
 		}
 
@@ -423,7 +424,7 @@ int nor_eraseSubSector(struct spimctrl *spimctrl, addr_t addr, time_t timeout)
 	}
 
 	res = nor_writeEnable(spimctrl, write_enable);
-	if (res < EOK) {
+	if (res < 0) {
 		return res;
 	}
 
@@ -432,7 +433,7 @@ int nor_eraseSubSector(struct spimctrl *spimctrl, addr_t addr, time_t timeout)
 	xfer.dataLen = 0;
 
 	res = spimctrl_xfer(spimctrl, &xfer);
-	if (res < EOK) {
+	if (res < 0) {
 		return res;
 	}
 
@@ -455,7 +456,7 @@ int nor_eraseSector(struct spimctrl *spimctrl, addr_t addr, time_t timeout)
 		cmd[3] = addr & 0xff;
 
 		res = nor_validateEar(spimctrl, addr);
-		if (res < EOK) {
+		if (res < 0) {
 			return res;
 		}
 
@@ -474,7 +475,7 @@ int nor_eraseSector(struct spimctrl *spimctrl, addr_t addr, time_t timeout)
 		xfer.cmdLen = 5;
 	}
 	res = nor_writeEnable(spimctrl, write_enable);
-	if (res < EOK) {
+	if (res < 0) {
 		return res;
 	}
 
@@ -483,7 +484,7 @@ int nor_eraseSector(struct spimctrl *spimctrl, addr_t addr, time_t timeout)
 	xfer.dataLen = 0;
 
 	res = spimctrl_xfer(spimctrl, &xfer);
-	if (res < EOK) {
+	if (res < 0) {
 		return res;
 	}
 
@@ -497,8 +498,6 @@ int nor_pageProgram(struct spimctrl *spimctrl, addr_t addr, const void *src, siz
 	struct xferOp xfer;
 	uint8_t cmd[5];
 	int res = 0;
-
-	uint8_t status = 0;
 
 	if ((!spimctrl->extendedAddress)) {
 
@@ -527,7 +526,7 @@ int nor_pageProgram(struct spimctrl *spimctrl, addr_t addr, const void *src, siz
 	}
 
 	res = nor_writeEnable(spimctrl, write_enable);
-	if (res < EOK) {
+	if (res < 0) {
 		return res;
 	}
 
@@ -536,13 +535,11 @@ int nor_pageProgram(struct spimctrl *spimctrl, addr_t addr, const void *src, siz
 	xfer.dataLen = len;
 
 	res = spimctrl_xfer(spimctrl, &xfer);
-	if (res < EOK) {
+	if (res < 0) {
 		return res;
 	}
 
 	res = nor_waitBusy(spimctrl, timeout);
-
-	nor_readStatus(spimctrl, &status);
 
 	return res;
 }
@@ -585,7 +582,7 @@ static ssize_t nor_readCmd(struct spimctrl *spimctrl, addr_t addr, void *data, s
 
 	res = spimctrl_xfer(spimctrl, &xfer);
 
-	return res < EOK ? res : (ssize_t)size;
+	return res < 0 ? res : (ssize_t)size;
 }
 
 #define memory_barrier() __asm__ volatile("fence r, rw" ::: "memory")
@@ -594,16 +591,16 @@ static ssize_t nor_readAhb(struct spimctrl *spimctrl, addr_t addr, void *data, s
 {
 	if ((!spimctrl->extendedAddress)) {
 		int res = nor_validateEar(spimctrl, addr);
-		if (res < EOK) {
+		if (res < 0) {
 			return res;
 		}
 	}
 
-	void *flashPtr = (void *)(uintptr_t)(common.base + addr);
-	memory_barrier();
-	hal_cpuDCacheInval(flashPtr, size);
+	// void *flashPtr = (void *)(uintptr_t)(common.base + addr);
+	// memory_barrier();
+	// hal_cpuDCacheInval(flashPtr, size);
 	(void)memcpy(data, (uint8_t *)common.base + addr, size);
-	memory_barrier();
+	// memory_barrier();
 
 	return (ssize_t)size;
 }
@@ -637,7 +634,7 @@ static int nor_writeEnhancedVolatileConfReg(struct spimctrl *spimctrl, uint8_t v
 	uint8_t cmd;
 
 	res = nor_writeEnable(spimctrl, write_enable);
-	if (res < EOK) {
+	if (res < 0) {
 		return res;
 	}
 
@@ -649,13 +646,58 @@ static int nor_writeEnhancedVolatileConfReg(struct spimctrl *spimctrl, uint8_t v
 	xfer.dataLen = 1;
 
 	res = spimctrl_xfer(spimctrl, &xfer);
-	if (res < EOK) {
+	if (res < 0) {
 		return res;
 	}
 
-	res = nor_waitBusy(spimctrl, 100000);
+	return 0;
+}
 
-	return EOK;
+
+static int nor_writeVolatileConfReg(struct spimctrl *spimctrl, uint8_t value)
+{
+	int res;
+	struct xferOp xfer;
+	uint8_t cmd;
+	uint8_t vcr;
+
+	cmd = FLASH_CMD_RDVCR;
+	xfer.type = xfer_opRead;
+	xfer.cmd = &cmd;
+	xfer.cmdLen = 1;
+	xfer.rxData = &vcr;
+	xfer.dataLen = 1;
+
+	res = spimctrl_xfer(spimctrl, &xfer);
+	if (res < 0) {
+		return res;
+	}
+
+	vcr = (vcr & ~(0xFu << 4)) | ((value & 0xFu) << 4);
+
+	res = nor_writeEnable(spimctrl, write_enable);
+	if (res < 0) {
+		return res;
+	}
+
+	cmd = FLASH_CMD_WRITE_VCONFREG;
+	xfer.type = xfer_opWrite;
+	xfer.cmd = &cmd;
+	xfer.cmdLen = 1;
+	xfer.txData = &vcr;
+	xfer.dataLen = 1;
+
+	res = spimctrl_xfer(spimctrl, &xfer);
+	if (res < 0) {
+		return res;
+	}
+
+	res = nor_waitBusy(spimctrl, 100);
+	if (res < 0) {
+		return res;
+	}
+
+	return 0;
 }
 
 
@@ -673,13 +715,13 @@ static int nor_readEVCR(struct spimctrl *spimctrl, uint8_t *val)
 	xfer.dataLen = 1;
 
 	res = spimctrl_xfer(spimctrl, &xfer);
-	if (res < EOK) {
+	if (res < 0) {
 		return res;
 	}
 
 	*val = rx;
 
-	return EOK;
+	return 0;
 }
 
 
@@ -688,7 +730,7 @@ static int nor_validateEVCR(struct spimctrl *spimctrl, SPIMode_t spiMode)
 	int res;
 	uint8_t checkEvcr = 0;
 	res = nor_readEVCR(spimctrl, &checkEvcr);
-	if (res < EOK) {
+	if (res < 0) {
 		return res;
 	}
 
@@ -721,7 +763,7 @@ static int nor_validateEVCR(struct spimctrl *spimctrl, SPIMode_t spiMode)
 		return -EIO;
 	}
 
-	return EOK;
+	return 0;
 }
 
 
@@ -729,34 +771,89 @@ static int nor_enterSPIMode(struct spimctrl *spimctrl, SPIMode_t spiMode)
 {
 	int res;
 	uint8_t evcr = 0xFF;
+	uint8_t dummyCycles = 0;
 
 	switch (spiMode) {
 		case BSPI:
+			res = nor_writeEnhancedVolatileConfReg(spimctrl, evcr);
+			if (res < 0) {
+				return res;
+			}
+			spimctrl_oneSPI(spimctrl);
+
 			break;
 		case DOUT:
+			dummyCycles = 1;
+			res = nor_writeVolatileConfReg(spimctrl, dummyCycles);
+			if (res < 0) {
+				return res;
+			}
+
 			evcr &= ~EVCR_DQ3_MASK;
+			res = nor_writeEnhancedVolatileConfReg(spimctrl, evcr);
+			if (res < 0) {
+				return res;
+			}
+			spimctrl_oneSPI(spimctrl);
+
 			break;
 		case DSPI:
+			dummyCycles = 1;
+			res = nor_writeVolatileConfReg(spimctrl, dummyCycles);
+			if (res < 0) {
+				return res;
+			}
+
 			evcr &= ~EVCR_DUAL_MASK;
 			evcr &= ~EVCR_DQ3_MASK;
+			res = nor_writeEnhancedVolatileConfReg(spimctrl, evcr);
+			if (res < 0) {
+				return res;
+			}
+			spimctrl_dSPI(spimctrl);
+
 			break;
 		case QOUT:
+			dummyCycles = 1;
+			res = nor_writeVolatileConfReg(spimctrl, dummyCycles);
+			if (res < 0) {
+				return res;
+			}
+
 			evcr &= ~EVCR_DQ3_MASK;
+			res = nor_writeEnhancedVolatileConfReg(spimctrl, evcr);
+			if (res < 0) {
+				return res;
+			}
+			spimctrl_qoutSPI(spimctrl);
+
 			break;
 		case QSPI:
+			dummyCycles = 1;
+			res = nor_writeVolatileConfReg(spimctrl, dummyCycles);
+			if (res < 0) {
+				return res;
+			}
+
 			evcr &= ~EVCR_QUAD_MASK;
 			evcr &= ~EVCR_DQ3_MASK;
+			res = nor_writeEnhancedVolatileConfReg(spimctrl, evcr);
+			if (res < 0) {
+				return res;
+			}
+			spimctrl_qSPI(spimctrl);
+
 			break;
 		default:
 			return -EINVAL;
 	}
 
-	res = nor_writeEnhancedVolatileConfReg(spimctrl, evcr);
-	if (res < EOK) {
+	res = nor_waitBusy(spimctrl, 100);
+	if (res < 0) {
 		return res;
 	}
 
-	return EOK;
+	return 0;
 }
 
 
@@ -764,7 +861,7 @@ int nor_selSPIMode(struct spimctrl *spimctrl, SPIMode_t spiMode)
 {
 	int res;
 	res = nor_enterSPIMode(spimctrl, spiMode);
-	if (res < EOK) {
+	if (res < 0) {
 		return res;
 	}
 
@@ -774,15 +871,14 @@ int nor_selSPIMode(struct spimctrl *spimctrl, SPIMode_t spiMode)
 			READ_4BYTE_CMD = FLASH_CMD_4B_READ;
 			PAGE_PROGRAM = FLASH_CMD_PP;
 			PAGE_PROGRAM_4BYTE = FLASH_CMD_4B_PP;
-			spimctrl_oneSPI(spimctrl);
-
+			
 			break;
 		case DOUT:
 			READ_CMD = FLASH_CMD_DOUTPUT_FASTREAD;
 			READ_4BYTE_CMD = FLASH_CMD_4B_DOUTPUT_FASTREAD;
 			PAGE_PROGRAM = FLASH_CMD_PP;
 			PAGE_PROGRAM_4BYTE = FLASH_CMD_4B_PP;
-			spimctrl_oneSPI(spimctrl);
+
 
 			break;
 
@@ -791,7 +887,6 @@ int nor_selSPIMode(struct spimctrl *spimctrl, SPIMode_t spiMode)
 			READ_4BYTE_CMD = FLASH_CMD_4B_DIO_FASTREAD;
 			PAGE_PROGRAM = FLASH_CMD_DIN_FP;
 			PAGE_PROGRAM_4BYTE = FLASH_CMD_4B_PP;
-			spimctrl_dSPI(spimctrl);
 
 			break;
 
@@ -800,7 +895,6 @@ int nor_selSPIMode(struct spimctrl *spimctrl, SPIMode_t spiMode)
 			READ_4BYTE_CMD = FLASH_CMD_4B_QOUTPUT_FASTREAD;
 			PAGE_PROGRAM = FLASH_CMD_PP;
 			PAGE_PROGRAM_4BYTE = FLASH_CMD_4B_PP;
-			spimctrl_qoutSPI(spimctrl);
 
 			break;
 
@@ -809,7 +903,6 @@ int nor_selSPIMode(struct spimctrl *spimctrl, SPIMode_t spiMode)
 			READ_4BYTE_CMD = FLASH_CMD_4B_QIO_FASTREAD;
 			PAGE_PROGRAM = FLASH_CMD_EXTENDED_QIN_FP;
 			PAGE_PROGRAM_4BYTE = FLASH_CMD_4B_EXTENDED_QIN_FP;
-			spimctrl_qSPI(spimctrl);
 
 			break;
 
@@ -821,7 +914,7 @@ int nor_selSPIMode(struct spimctrl *spimctrl, SPIMode_t spiMode)
 	}
 
 	res = nor_validateEVCR(spimctrl, spiMode);
-	if (res < EOK) {
+	if (res < 0) {
 		return res;
 	}
 
@@ -831,6 +924,15 @@ int nor_selSPIMode(struct spimctrl *spimctrl, SPIMode_t spiMode)
 
 void nor_forceRecoveryToSingleSPI(struct spimctrl *spimctrl)
 {
+	int res;
+	uint8_t checkEvcr = 0;
+
+	res = nor_readEVCR(spimctrl, &checkEvcr);
+	printf("EVCR: %d\n", checkEvcr);
+	if (res < 0) {
+		printf("niezbyt \n");
+	}
+
 	struct xferOp xfer;
 	uint8_t cmd;
 	uint8_t evcr = 0xFF;
@@ -846,6 +948,12 @@ void nor_forceRecoveryToSingleSPI(struct spimctrl *spimctrl)
 	xfer.txData = NULL;
 	xfer.dataLen = 0;
 	spimctrl_xfer(spimctrl, &xfer);
+
+	res = nor_readEVCR(spimctrl, &checkEvcr);
+	printf("EVCR: %d\n", checkEvcr);
+	if (res < 0) {
+		printf("niezbyt \n");
+	}
 
 	spimctrl_dSPI(spimctrl);
 
@@ -863,6 +971,12 @@ void nor_forceRecoveryToSingleSPI(struct spimctrl *spimctrl)
 	xfer.dataLen = 1;
 	spimctrl_xfer(spimctrl, &xfer);
 
+	res = nor_readEVCR(spimctrl, &checkEvcr);
+	printf("EVCR: %d\n", checkEvcr);
+	if (res < 0) {
+		printf("niezbyt \n");
+	}
+
 	spimctrl_oneSPI(spimctrl);
 
 	cmd = FLASH_CMD_WREN;
@@ -879,6 +993,12 @@ void nor_forceRecoveryToSingleSPI(struct spimctrl *spimctrl)
 	xfer.dataLen = 1;
 	spimctrl_xfer(spimctrl, &xfer);
 
+	res = nor_readEVCR(spimctrl, &checkEvcr);
+	printf("EVCR: %d\n", checkEvcr);
+	if (res < 0) {
+		printf("niezbyt \n");
+	}
+
 	xfer.txData = NULL;
 	xfer.dataLen = 0;
 	xfer.cmdLen = 1;
@@ -890,6 +1010,12 @@ void nor_forceRecoveryToSingleSPI(struct spimctrl *spimctrl)
 	cmd = FLASH_CMD_RST;
 	xfer.cmd = &cmd;
 	spimctrl_xfer(spimctrl, &xfer);
+
+	res = nor_readEVCR(spimctrl, &checkEvcr);
+	printf("EVCR: %d\n", checkEvcr);
+	if (res < 0) {
+		printf("niezbyt \n");
+	}
 
 	usleep(100);
 }
@@ -923,7 +1049,7 @@ static int nor_setOutputDriverStrength(struct spimctrl *spimctrl, OutputDriverSt
 	xfer.type = xfer_opWrite;
 
 	res = nor_writeEnable(spimctrl, write_enable);
-	if (res < EOK) {
+	if (res < 0) {
 		return res;
 	}
 
@@ -934,11 +1060,11 @@ static int nor_setOutputDriverStrength(struct spimctrl *spimctrl, OutputDriverSt
 	xfer.dataLen = 1;
 
 	res = spimctrl_xfer(spimctrl, &xfer);
-	if (res < EOK) {
+	if (res < 0) {
 		return res;
 	}
 
-	res = EOK;
+	res = 0;
 
 	return res;
 }
@@ -950,13 +1076,13 @@ static int nor_probe(struct _storage_devCtx_t *ctx)
 	uint32_t jedecId = 0;
 
 	res = nor_readId(ctx->spimctrl, &jedecId);
-	if (res < EOK) {
+	if (res < 0) {
 		return res;
 	}
 
 	if (!(ctx->spimctrl->extendedAddress)) {
 		res = nor_readEAR(ctx->spimctrl, &ctx->spimctrl->ear);
-		if (res < EOK) {
+		if (res < 0) {
 			return res;
 		}
 	}
@@ -966,16 +1092,16 @@ static int nor_probe(struct _storage_devCtx_t *ctx)
 		if ((flashInfo[i].jedecId & 0x00FFFFFFu) == (jedecId & 0x00FFFFFFu)) {
 			ctx->flash_data.sfdp = &flashInfo[i];
 			activeDeviceIdx = i;
-			res = EOK;
+			res = 0;
 			break;
 		}
 	}
 
-	if (res != EOK) {
+	if (res != 0) {
 		return res;
 	}
 
-	return EOK;
+	return 0;
 }
 
 
@@ -985,7 +1111,7 @@ void nor_printInfo(const struct _storage_devCtx_t *ctx)
 	uint32_t jedecId = 0;
 
 	res = nor_readId(ctx->spimctrl, &jedecId);
-	if (res < EOK) {
+	if (res < 0) {
 		return;
 	}
 
@@ -1008,7 +1134,7 @@ int nor_flash_init(struct _storage_devCtx_t *ctx, addr_t flashBase)
 	int res;
 
 	res = nor_probe(ctx);
-	if (res != EOK) {
+	if (res != 0) {
 		return res;
 	}
 
@@ -1024,7 +1150,7 @@ int nor_flash_init(struct _storage_devCtx_t *ctx, addr_t flashBase)
 
 	nor_setOutputDriverStrength(ctx->spimctrl, LOW_IMPED);
 
-	return EOK;
+	return 0;
 }
 
 

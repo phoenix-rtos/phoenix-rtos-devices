@@ -21,8 +21,8 @@
 /* Test runner module switches */
 #define TEST_PTABLE_VERIFICATION     1
 #define TEST_FLASH_SERVER_OPERATIONS 1
-#define TEST_SPI_MODES               0
-#define TEST_TIME_BENCHMARKS         0
+#define TEST_SPI_MODES               1
+#define TEST_TIME_BENCHMARKS         1
 #define TEST_ERASE_ENTIRE_CHIP       0
 
 
