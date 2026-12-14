@@ -82,6 +82,9 @@ struct _pcie_ctx_t {
 	/* Irq thread */
 	handle_t lock;
 	handle_t queue;
+	handle_t handlerDone;   /* Signalled when inHandler is cleared */
+	pcie_dev_t *inHandler;  /* Device whose MSI handler is running */
+	unsigned int syncWaiters;
 	handle_t irqHandle;
 	int irqTid;
 	void *irqStack;

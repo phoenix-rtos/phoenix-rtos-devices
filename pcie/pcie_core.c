@@ -311,7 +311,7 @@ pcie_ctx_t *pcie_nextCtx(pcie_ctx_t *ctx)
 }
 
 
-static int pcie_tuneMpsNoP2P(pcie_dev_t *d, void *arg)
+__attribute__((unused)) static int pcie_tuneMpsNoP2P(pcie_dev_t *d, void *arg)
 {
 	uint16_t ctl;
 	uint16_t mps;
@@ -395,6 +395,7 @@ fail_rc:
 	return err;
 }
 
+#include <stdio.h>
 
 int pcie_init(pcie_ctx_t **out)
 {
@@ -411,6 +412,7 @@ int pcie_init(pcie_ctx_t **out)
 	tail = out;
 
 	for (size_t i = 0; i < pcie_rcCount; i++) {
+		printf("Initialize %s\n", pcie_rcTable[i].name);
 		int ret = pcie_initRc(&pcie_rcTable[i], tail);
 
 		if (ret < 0) {
@@ -422,6 +424,7 @@ int pcie_init(pcie_ctx_t **out)
 		pcie_log("pcie: %s: ready\n", pcie_rcTable[i].name);
 		tail = &(*tail)->next;
 	}
+	printf("All PCIe root complexes have been initialized\n");
 
 	return (*out != NULL) ? 0 : err;
 }

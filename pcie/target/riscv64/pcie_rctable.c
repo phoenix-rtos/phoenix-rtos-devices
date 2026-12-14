@@ -32,8 +32,8 @@ const pcie_rc_t pcie_rcTable[] = {
 		 */
 		.msiAddr = 0x0u,
 		.win = {
-			/* AXI address == PCIe address, only the 64-bit prefetchable window is supported */
-			[pcie_win_mem64p] = { .base = 0xA0000000u, .limit = 0xB0000000u },
+			[pcie_win_mem32] = { .base = 0xA2000000U, .limit = 0xB0000000U },
+			[pcie_win_mem64p] = { .base = 0xA0000000U, .limit = 0xA2000000U },
 		},
 	},
 };

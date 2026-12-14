@@ -165,6 +165,18 @@ uint16_t pcie_findExtCap(const pcie_dev_t *d, uint16_t id);
  */
 int pcie_msiEnable(pcie_dev_t *d, unsigned int nvec, pcie_irqHandler_t handler, void *arg);
 
+/*
+ * Under lock remove the callback and disable MSI interrupt generation for the device.
+ * We do not free/release the underlying MSI payload allocated for this device. We perform
+ * strictly increasing allocation of payloads.
+ * On return the handler is not running. Must not be called from the handler.
+ */
+int pcie_msiDisable(pcie_dev_t *d);
+
+
+/* Wait until the device's MSI handler is not running. Returns -EDEADLK from the irq thread. */
+int pcie_msiSynchronize(pcie_dev_t *d);
+
 
 #ifdef __cplusplus
 }

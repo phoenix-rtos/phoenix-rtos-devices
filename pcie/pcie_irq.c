@@ -140,6 +140,60 @@ int pcie_msiEnable(pcie_dev_t *d, unsigned int nvec, pcie_irqHandler_t handler, 
 }
 
 
+int pcie_msiDisable(pcie_dev_t *d)
+{
+	pcie_ctx_t *ctx = d->ctx;
+	uint32_t ctrl;
+	uint8_t cap = d->msiCap;
+
+	if (cap == 0u) {
+		return -ENODEV;
+	}
+
+	/* Stop MSI generation first, then drop Multiple Message Enable to 0 (1 vector) */
+	ctrl = pcie_cfgRead32(d, cap + PCIE_MSI_CTRL);
+	ctrl &= ~PCIE_MSI_CTRL_ENABLE;
+	pcie_cfgWrite32(d, cap + PCIE_MSI_CTRL, ctrl);
+	ctrl &= ~(PCIE_MSI_CTRL_MM_MASK << PCIE_MSI_CTRL_MME_SHIFT);
+	pcie_cfgWrite32(d, cap + PCIE_MSI_CTRL, ctrl);
+
+	/*
+	 * Unregister handler. The payload block is not returned to the allocator,
+	 * msi.base/nvec are kept - the tree comparator needs them for removal.
+	 */
+	mutexLock(ctx->lock);
+	if (d->msi.enabled) {
+		lib_rbRemove(&ctx->msiTree, &d->msi.node);
+		d->msi.enabled = false;
+	}
+	d->msi.handler = NULL;
+	d->msi.arg = NULL;
+	mutexUnlock(ctx->lock);
+
+	return pcie_msiSynchronize(d);
+}
+
+
+int pcie_msiSynchronize(pcie_dev_t *d)
+{
+	pcie_ctx_t *ctx = d->ctx;
+
+	if (gettid() == ctx->irqTid) {
+		return -EDEADLK;
+	}
+
+	mutexLock(ctx->lock);
+	ctx->syncWaiters++;
+	while (ctx->inHandler == d) {
+		(void)condWait(ctx->handlerDone, ctx->lock, 0);
+	}
+	ctx->syncWaiters--;
+	mutexUnlock(ctx->lock);
+
+	return 0;
+}
+
+
 /* ---- Irq thread ---- */
 
 static bool pcie_irqPending(pcie_ctx_t *ctx)
@@ -173,9 +227,14 @@ static void pcie_irqDispatch(pcie_ctx_t *ctx, const pcie_irqInfo_t *info)
 
 	if (handler != NULL) {
 		/* Call without the lock - handlers may call back into the core */
+		ctx->inHandler = d;
 		mutexUnlock(ctx->lock);
 		handler(d, vector, arg);
 		mutexLock(ctx->lock);
+		ctx->inHandler = NULL;
+		if (ctx->syncWaiters != 0u) {
+			(void)condBroadcast(ctx->handlerDone);
+		}
 	}
 }
 
@@ -233,6 +292,13 @@ int pcie_irqStart(pcie_ctx_t *ctx)
 		return err;
 	}
 
+	err = condCreate(&ctx->handlerDone);
+	if (err < 0) {
+		goto fail_cond;
+	}
+	ctx->inHandler = NULL;
+	ctx->syncWaiters = 0u;
+
 	err = interrupt_queueCreateLocked(&ctx->queue, PH_CLOCK_RELATIVE);
 	if (err < 0) {
 		goto fail_queue;
@@ -272,6 +338,8 @@ fail_thread:
 fail_stack:
 	(void)resourceDestroy(ctx->queue);
 fail_queue:
+	(void)resourceDestroy(ctx->handlerDone);
+fail_cond:
 	(void)resourceDestroy(ctx->lock);
 	return err;
 }
@@ -292,6 +360,7 @@ void pcie_irqStop(pcie_ctx_t *ctx)
 	(void)threadJoin(ctx->irqTid, 0);
 
 	(void)resourceDestroy(ctx->queue);
+	(void)resourceDestroy(ctx->handlerDone);
 	(void)resourceDestroy(ctx->lock);
 	free(ctx->irqStack);
 	ctx->irqStack = NULL;
