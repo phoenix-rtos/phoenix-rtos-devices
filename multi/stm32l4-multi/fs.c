@@ -26,10 +26,14 @@
 
 #include <dummyfs.h>
 
-#define MSGTHR_STACKSZ 4096
+#ifndef DUMMYFS_MSGTHR_STACKSZ
+#error "DUMMYFS_MSGTHR_STACKSZ not defined!"
+#endif
+
+static char msgthrStack[DUMMYFS_MSGTHR_STACKSZ] __attribute__((aligned(8)));
+
 
 struct {
-	char stack[MSGTHR_STACKSZ] __attribute__((aligned(8)));
 	unsigned port;
 } fs_common;
 
@@ -175,7 +179,7 @@ int fs_init(void)
 		return -1;
 	}
 
-	if (beginthread(msgthr, 4, fs_common.stack, MSGTHR_STACKSZ, ctx) != EOK) {
+	if (beginthread(msgthr, 4, msgthrStack, sizeof(msgthrStack), ctx) != EOK) {
 		dummyfs_unmount(ctx);
 		portDestroy(fs_common.port);
 		return -1;

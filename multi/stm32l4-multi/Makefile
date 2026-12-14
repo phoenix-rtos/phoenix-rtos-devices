@@ -6,6 +6,9 @@
 
 LOCAL_PATH := $(call my-dir)
 
+STM32L4_MULTI_DUMMYFS_MSGTHR_STACKSZ ?= 4096
+
+LOCAL_CFLAGS += -DDUMMYFS_MSGTHR_STACKSZ=$(STM32L4_MULTI_DUMMYFS_MSGTHR_STACKSZ)
 NAME := stm32l4-multi
 
 LOCAL_SRCS = exti.c fs.c gpio.c i2c.c posixsrv.c rng.c rtc.c spi.c stm32l4-multi.c tty.c uart.c
