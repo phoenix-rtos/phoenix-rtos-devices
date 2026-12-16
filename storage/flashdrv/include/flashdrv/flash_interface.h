@@ -16,6 +16,7 @@
 
 
 #include <flashdrv/devctl_params.h>
+#include <flashdrv/spi_params.h>
 #include <storage/storage.h>
 
 #define USE_CACHE 0

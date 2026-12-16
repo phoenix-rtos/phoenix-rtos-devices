@@ -687,7 +687,7 @@ int test_setSPIModeDifferentPartition(void)
 		usleep(10000);
 	}
 
-	if (setSPI(oid, QSPI) < 0) {
+	if (setSPI(oid, QSPI_MODE) < 0) {
 		LOG_ERROR("setSPI failed");
 		return -1;
 	}
@@ -723,9 +723,9 @@ int test_readBenchmark(void)
 
 	LOG_INFO("=== START READ BENCHMARK (%u bytes) ===", BENCH_BUF_SIZE);
 
-	/* Test BSPI */
-	if (setSPI(oid, BSPI) != EOK) {
-		LOG_ERROR("Failed to set BSPI mode");
+	/* Test BSPI_MODE */
+	if (setSPI(oid, BSPI_MODE) != EOK) {
+		LOG_ERROR("Failed to set BSPI_MODE mode");
 		free(benchBuff);
 		return -1;
 	}
@@ -735,18 +735,18 @@ int test_readBenchmark(void)
 	uint64_t tEnd = get_time_us();
 
 	if (res != (int)BENCH_BUF_SIZE) {
-		LOG_ERROR("[BSPI  1-1-1] Read failed");
+		LOG_ERROR("[BSPI_MODE  1-1-1] Read failed");
 		free(benchBuff);
 		return -1;
 	}
 
 	uint64_t timeUs = tEnd - tStart;
 	double speedMBs = (timeUs > 0) ? (double)BENCH_BUF_SIZE / (double)timeUs : 0.0;
-	LOG_INFO("[BSPI  1-1-1] Time: %6llu us | Speed: %6.2f MB/s", (unsigned long long)timeUs, speedMBs);
+	LOG_INFO("[BSPI_MODE  1-1-1] Time: %6llu us | Speed: %6.2f MB/s", (unsigned long long)timeUs, speedMBs);
 
-	/* Test QSPI */
-	if (setSPI(oid, QSPI) != 0) {
-		LOG_ERROR("Failed to set QSPI mode");
+	/* Test QSPI_MODE */
+	if (setSPI(oid, QSPI_MODE) != 0) {
+		LOG_ERROR("Failed to set QSPI_MODE mode");
 		free(benchBuff);
 		return -1;
 	}
@@ -756,14 +756,14 @@ int test_readBenchmark(void)
 	tEnd = get_time_us();
 
 	if (res != (int)BENCH_BUF_SIZE) {
-		LOG_ERROR("[QSPI  4-4-4] Read failed");
+		LOG_ERROR("[QSPI_MODE  4-4-4] Read failed");
 		free(benchBuff);
 		return -1;
 	}
 
 	timeUs = tEnd - tStart;
 	speedMBs = (timeUs > 0) ? (double)BENCH_BUF_SIZE / (double)timeUs : 0.0;
-	LOG_INFO("[QSPI  4-4-4] Time: %6llu us | Speed: %6.2f MB/s", (unsigned long long)timeUs, speedMBs);
+	LOG_INFO("[QSPI_MODE  4-4-4] Time: %6llu us | Speed: %6.2f MB/s", (unsigned long long)timeUs, speedMBs);
 
 	LOG_INFO("=== END READ BENCHMARK ===");
 
@@ -799,19 +799,19 @@ int test_writeBenchmark(void)
 
 	LOG_INFO("=== START WRITE BENCHMARK (%d KB) ===", BENCH_BUF_SIZE / 1000);
 
-	/* Test BSPI */
-	res = run_write_test_mode(oid, BSPI, "BSPI  1-1-1", txBuff, rxBuff);
+	/* Test BSPI_MODE */
+	res = run_write_test_mode(oid, BSPI_MODE, "BSPI_MODE  1-1-1", txBuff, rxBuff);
 	if (res < 0) {
-		LOG_ERROR("BSPI write benchmark failed");
+		LOG_ERROR("BSPI_MODE write benchmark failed");
 		free(txBuff);
 		free(rxBuff);
 		return res;
 	}
 
-	/* Test QSPI */
-	res = run_write_test_mode(oid, QSPI, "QSPI  4-4-4", txBuff, rxBuff);
+	/* Test QSPI_MODE */
+	res = run_write_test_mode(oid, QSPI_MODE, "QSPI_MODE  4-4-4", txBuff, rxBuff);
 	if (res < 0) {
-		LOG_ERROR("QSPI write benchmark failed");
+		LOG_ERROR("QSPI_MODE write benchmark failed");
 		free(txBuff);
 		free(rxBuff);
 		return res;
