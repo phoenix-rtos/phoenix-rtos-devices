@@ -17,6 +17,12 @@
 
 #include "test_helpers.h"
 
+#include <trace.h>
+#include <inttypes.h>
+#include <sys/threads.h>
+
+extern uintptr_t va2pa(void *va);
+
 
 uint64_t get_time_us(void)
 {
@@ -236,6 +242,12 @@ int getAttrFlash(oid_t oid, int type, long long *val)
 int erase_write_read_print(oid_t oid, const off_t testAddr, const size_t testSize, const size_t sectorSize,
 		const uint8_t checkPattern, const char *part_path)
 {
+	LOG_ERROR("test thread running: pid=%d, tid=%d\n", getpid(), gettid());
+
+	trace_ctx_t traceCtx;
+	trace_init(&traceCtx, true);
+	trace_start(&traceCtx);
+
 	uint8_t txBuff[testSize];
 	uint8_t rxBuff[testSize];
 
@@ -312,6 +324,37 @@ int erase_write_read_print(oid_t oid, const off_t testAddr, const size_t testSiz
 			printf("Data verification succeeded %d times\n", count_success);
 			// return 1;
 		}
+	}
+
+	trace_stopAndGather(&traceCtx, 65536, "/var/trace_spw");
+
+	static const char *const traceFiles[] = {
+		"/var/trace_spw/channel_meta0",
+		"/var/trace_spw/channel_meta1",
+		"/var/trace_spw/channel_event0",
+		"/var/trace_spw/channel_event1"
+	};
+
+	for (size_t fi = 0; fi < sizeof(traceFiles) / sizeof(traceFiles[0]); fi++) {
+		FILE *f = fopen(traceFiles[fi], "rb");
+		if (f == NULL) {
+			continue;
+		}
+
+		fseek(f, 0, SEEK_END);
+		long sz = ftell(f);
+		fseek(f, 0, SEEK_SET);
+
+		if (sz > 0) {
+			void *dumpBuf = malloc(sz);
+			if (dumpBuf != NULL) {
+				fread(dumpBuf, 1, sz, f);
+				uintptr_t paddr = va2pa(dumpBuf);
+				printf("\n[GRMON DUMP READY] %s | addr: 0x%" PRIxPTR " | size: %ld\n",
+						traceFiles[fi], paddr, sz);
+			}
+		}
+		fclose(f);
 	}
 
 	if (count_success == 10) {

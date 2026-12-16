@@ -706,7 +706,7 @@ static int nor_readEVCR(struct spimctrl *spimctrl, uint8_t *val)
 	int res;
 	struct xferOp xfer;
 	uint8_t rx = 0;
-	const uint8_t cmd = FLASH_CMD_RDEVCR;  // 0x65
+	const uint8_t cmd = FLASH_CMD_RDEVCR;
 
 	xfer.type = xfer_opRead;
 	xfer.cmd = &cmd;
