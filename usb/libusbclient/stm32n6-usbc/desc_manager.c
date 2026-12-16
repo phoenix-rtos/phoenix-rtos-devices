@@ -535,7 +535,7 @@ int desc_classSetup(const usb_setup_packet_t *setup)
 			desc_common.dc->ep0State = USBD_EP0_STATUS_IN;
 			res = desc_common.dc->cbClassSetup(setup, NULL, 0, desc_common.dc->ctxUser);
 			if (res == CLASS_SETUP_ACK) {
-				if (setup->wValue == 0x3U) {
+				if ((setup->wValue & 0x3U) != 0U) {
 					desc_common.dc->isPortOpened = 1U;
 				}
 				else {
