@@ -12,6 +12,9 @@
  */
 
 
+#define LOG_MODULE "flashdrv"
+
+
 #include <board_config.h>
 #include <errno.h>
 #include <stdlib.h>
@@ -24,9 +27,7 @@
 #include <flashdrv/flashsrv.h>
 
 #include "flashdrv.h"
-
 #include "interface.h"
-
 
 #define LIBCACHE_LINECNT 1024
 #define LIBCACHE_POLICY  LIBCACHE_WRITE_THROUGH
@@ -436,7 +437,7 @@ static int flashdrv_erase(storage_t *strg, flash_i_devctl_t *devctl)
 			break;
 
 		case flashdrv_devctl_eraseChip:
-			TRACE("MtDevCtl: erasing entire memory");
+			LOG_INFO("MtDevCtl: erasing entire memory");
 
 			time_t chipErase_timeout = flash_timeout(ctx, eraseChip);
 			mutexLock(strg->dev->ctx->lock);
