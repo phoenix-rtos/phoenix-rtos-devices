@@ -26,9 +26,10 @@
 
 static void readSFDP(struct _storage_devCtx_t *ctx)
 {
-    struct xferOp xfer;
-    uint8_t cmd[5];
-    uint8_t header[4] = {0};
+	int res;
+	struct xferOp xfer;
+	uint8_t cmd[5];
+	uint8_t header[4] = { 0 };
 
     cmd[0] = FLASH_CMD_RDSFDP;
     cmd[1] = 0x00;
@@ -42,15 +43,19 @@ static void readSFDP(struct _storage_devCtx_t *ctx)
     xfer.rxData = header;
     xfer.dataLen = sizeof(header);
 
-    spimctrl_xfer(ctx->spimctrl, &xfer);
+	res = spimctrl_xfer(ctx->spimctrl, &xfer);
+	if (res < 0) {
+		LOG_ERROR("Unable to read SFDP \n");
+		return;
+	}
 
 	if (memcmp(header, "SFDP", 4) == 0) {
         ctx->isCfi = 0;
-		LOG_ERROR("Device supports SFDP!\n");
+		LOG_INFO("Device supports SFDP!\n");
 	}
 	else {
         ctx->isCfi = 1;
-		LOG_ERROR("Not an SFDP device (got: 0x%02X 0x%02X 0x%02X 0x%02X)\n",
+		LOG_INFO("Not an SFDP device (got: 0x%02X 0x%02X 0x%02X 0x%02X)\n",
 			header[0], header[1], header[2], header[3]);		
 	}
 }
@@ -79,6 +84,10 @@ int flash_init(struct _storage_devCtx_t *ctx, addr_t flashBase)
     }
     else {
         res = nor_flash_init(ctx, flashBase);
+        if(res < 0) {
+            nor_forceRecoveryToSingleSPI(ctx->spimctrl);
+            res = nor_flash_init(ctx, flashBase);
+        }
     }
 
     return res;
@@ -179,6 +188,19 @@ const char* flash_name(const struct _storage_devCtx_t *ctx)
     else {
         return ctx->flash_data.sfdp->name;
     }
+}
+
+
+int flash_selSpiMode(struct _storage_devCtx_t *ctx, SPIMode_t spiMode)
+{
+	if (ctx->isCfi) {
+		LOG_INFO("No other mode to select, stay in default mode \n");
+		return 0;
+	}
+	else {
+		LOG_INFO("SPI mode selection \n");
+		return nor_selSPIMode(ctx->spimctrl, spiMode);
+	}
 }
 
 
