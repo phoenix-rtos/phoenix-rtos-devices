@@ -30,9 +30,6 @@
 
 int main(int argc, char **argv)
 {
-	mkdir("/var", 0777);
-	mkdir("/var/trace_spw", 0777);
-
 	(void)argc;
 	(void)argv;
 

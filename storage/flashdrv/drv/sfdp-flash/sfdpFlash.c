@@ -209,7 +209,10 @@ static int nor_writeEAR(struct spimctrl *spimctrl, uint8_t value)
 	struct xferOp xfer;
 	const uint8_t cmd = FLASH_CMD_WREAR;
 
-	nor_writeEnable(spimctrl, write_enable);
+	res = nor_writeEnable(spimctrl, write_enable);
+	if (res < 0) {
+		return res;
+	}
 
 	xfer.type = xfer_opWrite;
 	xfer.cmd = &cmd;
@@ -254,7 +257,7 @@ int nor_waitBusy(struct spimctrl *spimctrl, time_t timeout)
 	time_t now, end;
 	(void)gettime(&end, NULL);
 
-	end += timeout * 1000;
+	end += timeout * 10000;
 
 	
 	do {
@@ -372,6 +375,9 @@ int nor_eraseChip(const struct _storage_devCtx_t *ctx, time_t timeout)
 		}
 
 		res = nor_waitBusy(ctx->spimctrl, timeout);
+		if (res < 0) {
+			return res;
+		}
 	}
 	else if (flashInfo[activeDeviceIdx].stacked == 2) {
 		LOG_INFO("Erasing stacked device \n");
@@ -379,7 +385,11 @@ int nor_eraseChip(const struct _storage_devCtx_t *ctx, time_t timeout)
 		if (res < 0) {
 			return res;
 		}
+
 		res = nor_eraseDie(ctx, timeout, 1);
+		if (res < 0) {
+			return res;
+		}
 	}
 
 	return res;
@@ -810,7 +820,7 @@ static void setReadWriteOps(struct spimctrl *spimctrl, SPIMode_t spiMode)
 			}
 			else {
 				common.readCmd  = FLASH_CMD_4B_QIO_FASTREAD;
-				common.pageProgram = FLASH_CMD_4B_PP; // FLASH_CMD_4B_EXTENDED_QIN_FP
+				common.pageProgram = FLASH_CMD_4B_EXTENDED_QIN_FP;
 			}
 
 			break;
@@ -926,133 +936,6 @@ int nor_selSPIMode(struct spimctrl *spimctrl, SPIMode_t spiMode)
 }
 
 
-// void nor_forceRecoveryToSingleSPI(struct spimctrl *spimctrl)
-// {
-// 	int res;
-// 	uint8_t checkEvcr = 0;
-
-// 	uint8_t dummyCycles = 1;
-// 	uint8_t readCmd;
-// 	uint8_t writeCmd;
-
-// 	res = nor_readEVCR(spimctrl, &checkEvcr);
-// 	printf("EVCR: %d\n", checkEvcr);
-// 	if (res < 0) {
-// 		printf("niezbyt \n");
-// 	}
-
-// 	struct xferOp xfer;
-// 	uint8_t cmd;
-// 	uint8_t evcr = 0xFF;
-
-// 	memset(&xfer, 0, sizeof(xfer));
-// 	xfer.type = xfer_opWrite;
-
-// 	if (!(spimctrl->extendedAddress)) {
-// 		readCmd = FLASH_CMD_QIO_FASTREAD;
-// 		writeCmd = FLASH_CMD_EXTENDED_QIN_FP;
-// 	}
-// 	else {
-// 		readCmd = FLASH_CMD_4B_QIO_FASTREAD;
-// 		writeCmd = FLASH_CMD_4B_PP;
-// 	}
-// 	spimctrl_setSpiMode(spimctrl, QSPI_MODE, dummyCycles, readCmd, writeCmd);
-
-// 	cmd = FLASH_CMD_RESET_QUADIO;
-// 	xfer.cmd = &cmd;
-// 	xfer.cmdLen = 1;
-// 	xfer.txData = NULL;
-// 	xfer.dataLen = 0;
-// 	spimctrl_xfer(spimctrl, &xfer);
-
-// 	res = nor_readEVCR(spimctrl, &checkEvcr);
-// 	printf("EVCR: %d\n", checkEvcr);
-// 	if (res < 0) {
-// 		printf("niezbyt \n");
-// 	}
-
-// 	if (!(spimctrl->extendedAddress)) {
-// 		readCmd = FLASH_CMD_DIO_FASTREAD;
-// 		writeCmd = FLASH_CMD_DIN_FP;
-// 	}
-// 	else {
-// 		readCmd = FLASH_CMD_4B_DIO_FASTREAD;
-// 		writeCmd = FLASH_CMD_4B_PP;
-// 	}
-// 	spimctrl_setSpiMode(spimctrl, DSPI_MODE, dummyCycles, readCmd, writeCmd);
-
-// 	cmd = FLASH_CMD_WREN;
-// 	xfer.cmd = &cmd;
-// 	xfer.cmdLen = 1;
-// 	xfer.txData = NULL;
-// 	xfer.dataLen = 0;
-// 	spimctrl_xfer(spimctrl, &xfer);
-
-// 	cmd = FLASH_CMD_WRITE_EVCR;
-// 	xfer.cmd = &cmd;
-// 	xfer.cmdLen = 1;
-// 	xfer.txData = &evcr;
-// 	xfer.dataLen = 1;
-// 	spimctrl_xfer(spimctrl, &xfer);
-
-// 	res = nor_readEVCR(spimctrl, &checkEvcr);
-// 	printf("EVCR: %d\n", checkEvcr);
-// 	if (res < 0) {
-// 		printf("niezbyt \n");
-// 	}
-
-// 	if (!(spimctrl->extendedAddress)) {
-// 		readCmd = FLASH_CMD_READ;
-// 		writeCmd = FLASH_CMD_PP;
-// 	}
-// 	else {
-// 		readCmd = FLASH_CMD_4B_READ;
-// 		writeCmd = FLASH_CMD_4B_PP;
-// 	}
-// 	spimctrl_setSpiMode(spimctrl, BSPI_MODE, dummyCycles, readCmd, writeCmd);
-
-// 	cmd = FLASH_CMD_WREN;
-// 	xfer.cmd = &cmd;
-// 	xfer.cmdLen = 1;
-// 	xfer.txData = NULL;
-// 	xfer.dataLen = 0;
-// 	spimctrl_xfer(spimctrl, &xfer);
-
-// 	cmd = FLASH_CMD_WRITE_EVCR;
-// 	xfer.cmd = &cmd;
-// 	xfer.cmdLen = 1;
-// 	xfer.txData = &evcr;
-// 	xfer.dataLen = 1;
-// 	spimctrl_xfer(spimctrl, &xfer);
-
-// 	res = nor_readEVCR(spimctrl, &checkEvcr);
-// 	printf("EVCR: %d\n", checkEvcr);
-// 	if (res < 0) {
-// 		printf("niezbyt \n");
-// 	}
-
-// 	xfer.txData = NULL;
-// 	xfer.dataLen = 0;
-// 	xfer.cmdLen = 1;
-
-// 	cmd = FLASH_CMD_RSTEN;
-// 	xfer.cmd = &cmd;
-// 	spimctrl_xfer(spimctrl, &xfer);
-
-// 	cmd = FLASH_CMD_RST;
-// 	xfer.cmd = &cmd;
-// 	spimctrl_xfer(spimctrl, &xfer);
-
-// 	res = nor_readEVCR(spimctrl, &checkEvcr);
-// 	printf("EVCR: %d\n", checkEvcr);
-// 	if (res < 0) {
-// 		printf("niezbyt \n");
-// 	}
-
-// 	usleep(100);
-// }
-
-
 void nor_forceRecoveryToSingleSPI(struct spimctrl *spimctrl)
 {
 	int res;
@@ -1061,6 +944,8 @@ void nor_forceRecoveryToSingleSPI(struct spimctrl *spimctrl)
 
 	res = nor_readEVCR(spimctrl, &checkEvcr);
 	if (res < 0) {
+		LOG_ERROR("Unable to read EVCR \n");
+		return;
 	}
 
 	struct xferOp xfer;
@@ -1078,11 +963,16 @@ void nor_forceRecoveryToSingleSPI(struct spimctrl *spimctrl)
 	xfer.cmdLen = 1;
 	xfer.txData = NULL;
 	xfer.dataLen = 0;
-	spimctrl_xfer(spimctrl, &xfer);
+	res = spimctrl_xfer(spimctrl, &xfer);
+	if (res < 0) {
+		LOG_ERROR("Xfer failed \n");
+		return;
+	}
 
 	res = nor_readEVCR(spimctrl, &checkEvcr);
 	if (res < 0) {
-
+		LOG_ERROR("Unable to read EVCR \n");
+		return;
 	}
 
 	setReadWriteOps(spimctrl, DSPI_MODE);
@@ -1093,17 +983,26 @@ void nor_forceRecoveryToSingleSPI(struct spimctrl *spimctrl)
 	xfer.cmdLen = 1;
 	xfer.txData = NULL;
 	xfer.dataLen = 0;
-	spimctrl_xfer(spimctrl, &xfer);
+	res = spimctrl_xfer(spimctrl, &xfer);
+	if (res < 0) {
+		LOG_ERROR("Xfer failed \n");
+		return;
+	}
 
 	cmd = FLASH_CMD_WRITE_EVCR;
 	xfer.cmd = &cmd;
 	xfer.cmdLen = 1;
 	xfer.txData = &evcr;
 	xfer.dataLen = 1;
-	spimctrl_xfer(spimctrl, &xfer);
+	res = spimctrl_xfer(spimctrl, &xfer);
+	if (res < 0) {
+		LOG_ERROR("Xfer failed \n");
+		return;
+	}
 
 	res = nor_readEVCR(spimctrl, &checkEvcr);
 	if (res < 0) {
+		return;
 	}
 
 	setReadWriteOps(spimctrl, BSPI_MODE);
@@ -1114,17 +1013,27 @@ void nor_forceRecoveryToSingleSPI(struct spimctrl *spimctrl)
 	xfer.cmdLen = 1;
 	xfer.txData = NULL;
 	xfer.dataLen = 0;
-	spimctrl_xfer(spimctrl, &xfer);
+	res = spimctrl_xfer(spimctrl, &xfer);
+	if (res < 0) {
+		LOG_ERROR("Unable to read EVCR \n");
+		return;
+	}
 
 	cmd = FLASH_CMD_WRITE_EVCR;
 	xfer.cmd = &cmd;
 	xfer.cmdLen = 1;
 	xfer.txData = &evcr;
 	xfer.dataLen = 1;
-	spimctrl_xfer(spimctrl, &xfer);
+	res = spimctrl_xfer(spimctrl, &xfer);
+	if (res < 0) {
+		LOG_ERROR("Xfer failed \n");
+		return;
+	}
 
 	res = nor_readEVCR(spimctrl, &checkEvcr);
 	if (res < 0) {
+		LOG_ERROR("Unable to read EVCR \n");
+		return;
 	}
 
 	xfer.txData = NULL;
@@ -1133,14 +1042,24 @@ void nor_forceRecoveryToSingleSPI(struct spimctrl *spimctrl)
 
 	cmd = FLASH_CMD_RSTEN;
 	xfer.cmd = &cmd;
-	spimctrl_xfer(spimctrl, &xfer);
+	res = spimctrl_xfer(spimctrl, &xfer);
+	if (res < 0) {
+		LOG_ERROR("Xfer failed \n");
+		return;
+	}
 
 	cmd = FLASH_CMD_RST;
 	xfer.cmd = &cmd;
-	spimctrl_xfer(spimctrl, &xfer);
+	res = spimctrl_xfer(spimctrl, &xfer);
+	if (res < 0) {
+		LOG_ERROR("Xfer failed \n");
+		return;
+	}
 
 	res = nor_readEVCR(spimctrl, &checkEvcr);
 	if (res < 0) {
+		LOG_ERROR("Unable to read EVCR \n");
+		return;
 	}
 
 	usleep(100);
@@ -1152,34 +1071,40 @@ static int nor_setOutputDriverStrength(struct spimctrl *spimctrl, OutputDriverSt
 	int res;
 	struct xferOp xfer;
 	uint8_t cmd;
-	uint8_t evcr = 0xFF;
+	uint8_t evcr;
+
+	res = nor_readEVCR(spimctrl, &evcr);
+	if (res < 0) {
+		return res;
+	}
+
+	evcr &= ~0x07u;
 
 	switch (impedance) {
 		case HIGH_IMPED:
-			evcr = 0xFC;
+			evcr |= 0x04u;
 			break;
 
 		case MEDIUM_IMPED:
-			evcr = 0xFE;
+			evcr |= 0x06u;
 			break;
 
 		case LOW_IMPED:
-			evcr = 0xFF;
+			evcr |= 0x07u;
 			break;
 
 		default:
-			break;
+			return -EINVAL;
 	}
-
-	memset(&xfer, 0, sizeof(xfer));
-	xfer.type = xfer_opWrite;
 
 	res = nor_writeEnable(spimctrl, write_enable);
 	if (res < 0) {
 		return res;
 	}
 
-	cmd = FLASH_CMD_WRITE_EVCR;
+	memset(&xfer, 0, sizeof(xfer));
+	cmd = FLASH_CMD_WRITE_EVCR; /* 0x61 */
+	xfer.type = xfer_opWrite;
 	xfer.cmd = &cmd;
 	xfer.cmdLen = 1;
 	xfer.txData = &evcr;
@@ -1190,9 +1115,7 @@ static int nor_setOutputDriverStrength(struct spimctrl *spimctrl, OutputDriverSt
 		return res;
 	}
 
-	res = 0;
-
-	return res;
+	return 0;
 }
 
 
@@ -1222,10 +1145,8 @@ static int nor_probe(struct _storage_devCtx_t *ctx)
 			break;
 		}
 	}
-	printf("ID %d\n", jedecId);
 
 	if (res != 0) {
-		LOG_ERROR("failed to  ");
 		return res;
 	}
 
@@ -1272,13 +1193,22 @@ int nor_flash_init(struct _storage_devCtx_t *ctx, addr_t flashBase)
 		return -ENOMEM;
 	}
 
-	nor_selectAddressMode(ctx->spimctrl);
+	res = nor_selectAddressMode(ctx->spimctrl);
+	if (res != 0) {
+		return res;
+	}
 
-	nor_selSPIMode(ctx->spimctrl, BSPI_MODE);
+	res = nor_selSPIMode(ctx->spimctrl, BSPI_MODE);
+	if (res != 0) {
+		return res;
+	}
 
 	setReadWriteOps(ctx->spimctrl, BSPI_MODE);
 
-	nor_setOutputDriverStrength(ctx->spimctrl, LOW_IMPED);
+	res = nor_setOutputDriverStrength(ctx->spimctrl, LOW_IMPED);
+	if (res != 0) {
+		return res;
+	}
 
 	return 0;
 }

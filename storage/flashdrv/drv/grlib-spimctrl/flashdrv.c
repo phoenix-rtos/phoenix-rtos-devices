@@ -28,17 +28,13 @@
 
 #include "flashdrv.h"
 #include "interface.h"
+#include <unistd.h>
 
 #define LIBCACHE_LINECNT 1024
 #define LIBCACHE_POLICY  LIBCACHE_WRITE_THROUGH
 
-#include <unistd.h>
 
-
-// #define memory_barrier() __asm__ volatile("fence r, rw" ::: "memory")
 #define memory_barrier() __asm__ volatile("fence iorw, iorw" ::: "memory")
-
-addr_t baseOfFlash;
 
 /* MTD interface */
 
@@ -344,8 +340,6 @@ static storage_t *flashdrv_init(addr_t mctrlBase, addr_t flashBase)
 		free(ctx);
 		return NULL;
 	}
-
-	baseOfFlash = flashBase;
 
 	if (mutexCreate(&ctx->lock) < 0) {
 		flash_destroy(ctx);

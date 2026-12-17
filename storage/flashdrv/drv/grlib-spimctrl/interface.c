@@ -26,6 +26,7 @@
 
 static void readSFDP(struct _storage_devCtx_t *ctx)
 {
+	int res;
 	struct xferOp xfer;
 	uint8_t cmd[5];
 	uint8_t header[4] = { 0 };
@@ -42,7 +43,11 @@ static void readSFDP(struct _storage_devCtx_t *ctx)
 	xfer.rxData = header;
 	xfer.dataLen = sizeof(header);
 
-	spimctrl_xfer(ctx->spimctrl, &xfer);
+	res = spimctrl_xfer(ctx->spimctrl, &xfer);
+	if (res < 0) {
+		LOG_ERROR("Unable to read SFDP \n");
+		return;
+	}
 
 	if (memcmp(header, "SFDP", 4) == 0) {
 		ctx->isCfi = 0;
@@ -182,7 +187,7 @@ int flash_selSpiMode(struct _storage_devCtx_t *ctx, SPIMode_t spiMode)
 {
 	if (ctx->isCfi) {
 		LOG_INFO("No other mode to select, stay in default mode \n");
-		return EOK;
+		return 0;
 	}
 	else {
 		LOG_INFO("SPI mode selection \n");

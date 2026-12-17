@@ -29,7 +29,7 @@ static int categoryCounter = 0;
 #define TEST_CASE(test) \
 	do { \
 		printf("\nTEST CASE %d.%d: %-20s\t", categoryCounter, testCounter++, #test); \
-		if ((test) == EOK) { \
+		if ((test) == 0) { \
 			printf("-- PASSED"); \
 		} \
 		else { \
