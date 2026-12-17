@@ -12,6 +12,10 @@
  * %LICENSE%
  */
 
+
+#define LOG_MODULE "sfdpFlash"
+
+
 #include <errno.h>
 #include <string.h>
 #include <sys/mman.h>
@@ -153,7 +157,6 @@ static int nor_selectAddressMode(struct spimctrl *spimctrl)
 		if (res < EOK) {
 			return res;
 		}
-		printf("4 byte on \n");
 
 		return EOK;
 	#else
@@ -603,10 +606,8 @@ static int nor_writeEnhancedVolatileConfReg(struct spimctrl *spimctrl, uint8_t v
 
     res = nor_writeEnable(spimctrl, write_enable);
     if (res < EOK) {
-		printf("didnt enable \n");
         return res;
     }
-	printf(" enabled \n");
 
     cmd = FLASH_CMD_WRITE_EVCR;
     xfer.type = xfer_opWrite;
@@ -643,7 +644,6 @@ static int nor_readEVCR(struct spimctrl *spimctrl, uint8_t *val)
     }
 
     *val = rx;
-	printf("read sr %d\n", rx);
 
     return EOK;
 }
@@ -687,9 +687,6 @@ static int nor_validateEVCR(struct spimctrl *spimctrl, SPIMode_t spiMode)
         LOG_ERROR("EVCR write mismatch! Got: 0x%02x\n", checkEvcr);
         return -EIO;
     }
-	else {
-		printf("(Remove later) EVCR: 0x%02x\n", checkEvcr);
-	}
 
 	return EOK;
 }
@@ -721,8 +718,6 @@ static int nor_enterSPIMode(struct spimctrl *spimctrl, SPIMode_t spiMode)
         default:
             return -EINVAL;
     }
-
-	printf("evcr: %d \n", evcr);
 	
     res = nor_writeEnhancedVolatileConfReg(spimctrl, evcr);
     if (res < EOK) {
