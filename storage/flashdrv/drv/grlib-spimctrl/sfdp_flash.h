@@ -39,6 +39,12 @@ int nor_eraseSubSector(const struct _storage_devCtx_t *ctx, addr_t addr, time_t 
 int nor_eraseSector(const struct _storage_devCtx_t *ctx, addr_t addr, time_t timeout);
 
 
+int nor_selSPIMode(struct _storage_devCtx_t *ctx, SPIMode_t spiMode);
+
+
+void nor_forceRecoveryToSingleSPI(struct _storage_devCtx_t *ctx);
+
+
 void nor_printInfo(const struct _storage_devCtx_t *ctx);
 
 
