@@ -14,11 +14,7 @@
 
 #define LOG_MODULE "flashsrv_tests"
 
-
 #include "test_helpers.h"
-
-
-
 
 #if TRIPLE_REDUNDANCY_MODE
 static const char *partitions[] = {
@@ -99,7 +95,7 @@ int test_flashsrv_verifyPartitionTable(void)
 	}
 
 	free(ptable);
-	return EOK;
+	return 0;
 }
 
 
@@ -127,7 +123,7 @@ int test_flashsrv_openClose(void)
 		return -1;
 	}
 
-	return EOK;
+	return 0;
 }
 
 
@@ -149,7 +145,7 @@ int test_flashsrv_getAttrSize(void)
 		return -1;
 	}
 
-	return EOK;
+	return 0;
 }
 
 
@@ -168,7 +164,7 @@ int test_flashsrv_getAttrInvalidType(void)
 		return -1;
 	}
 
-	return EOK;
+	return 0;
 }
 
 
@@ -195,7 +191,7 @@ int test_flashsrv_writeAndReadPage(void)
 	}
 #endif /* TRIPLE_REDUNDANCY_MODE */
 
-	return EOK;
+	return 0;
 }
 
 
@@ -221,14 +217,13 @@ int test_flashsrv_writeAndReadPageSequence(void)
 	}
 #endif /* TRIPLE_REDUNDANCY_MODE */
 
-	return EOK;
+	return 0;
 }
 
 
 /* Test mtWrite -> mtSync -> mtRead with unaligned offsets */
 int test_flashsrv_writeAndReadUnaligned(void)
 {
-
 	oid_t oid;
 	const off_t addr = 0x2050;
 	const size_t size = 0x180;
@@ -247,13 +242,13 @@ int test_flashsrv_writeAndReadUnaligned(void)
 	const char *part_path = DEFAULT_PARTITION;
 
 	if (erase_write_read_print(oid, addr, size, sectorSize, checkValue, part_path) < 0) {
-		//return -1;
+		return -1;
 	}
 #endif /* TRIPLE_REDUNDANCY_MODE */
 
 
 
-	return -1;
+	return 0;
 }
 
 
@@ -306,7 +301,6 @@ int test_flashsrv_eraseVerification(void)
 	while (lookup(part_path, NULL, &oid) < 0) {
 		usleep(10000);
 	}
-
 	LOG_INFO("LOOKUP %s -> port=%u, id=%ju", part_path, oid.port, (uintmax_t)oid.id);
 
 	long long partSize = 0;
@@ -335,7 +329,7 @@ int test_flashsrv_eraseVerification(void)
 	}
 #endif /* TRIPLE_REDUNDANCY_MODE */
 
-	return EOK;
+	return 0;
 }
 
 
@@ -399,7 +393,7 @@ int test_flashsrv_erasePartition(void)
 	}
 
 	LOG_INFO("erasePartition test PASSED on %s", part_path);
-	return EOK;
+	return 0;
 }
 
 
@@ -452,7 +446,7 @@ int test_flashsrv_eraseChip(void)
 	}
 
 	LOG_INFO("eraseChip test PASSED");
-	return EOK;
+	return 0;
 }
 
 
@@ -480,7 +474,7 @@ int test_flashsrv_writeCrossPageBoundary(void)
 	}
 #endif /* TRIPLE_REDUNDANCY_MODE */
 
-	return EOK;
+	return 0;
 }
 
 
@@ -509,7 +503,7 @@ int test_flashsrv_highAddressBoundary(void)
 	}
 #endif /* TRIPLE_REDUNDANCY_MODE */
 
-	return EOK;
+	return 0;
 }
 
 
@@ -548,7 +542,7 @@ int test_flashsrv_invalidOffsetBounds(void)
 		return -1;
 	}
 
-	return EOK;
+	return 0;
 }
 
 
@@ -574,7 +568,7 @@ int test_flashsrv_unsupportedMsgType(void)
 		return -1;
 	}
 
-	return EOK;
+	return 0;
 }
 
 
@@ -665,11 +659,11 @@ int test_setSPIMode(void)
 
 		if (memcmp(txBuff, rxBuff, testSize) != 0) {
 			LOG_ERROR("Data verification failed after setSPI");
-			// return -1;
+			return -1;
 		}
 	}
 
-	return EOK;
+	return 0;
 }
 
 
@@ -700,7 +694,7 @@ int test_setSPIModeDifferentPartition(void)
 		return -1;
 	}
 
-	return EOK;
+	return 0;
 }
 
 
@@ -724,7 +718,7 @@ int test_readBenchmark(void)
 	LOG_INFO("=== START READ BENCHMARK (%u bytes) ===", BENCH_BUF_SIZE);
 
 	/* Test BSPI_MODE */
-	if (setSPI(oid, BSPI_MODE) != EOK) {
+	if (setSPI(oid, BSPI_MODE) != 0) {
 		LOG_ERROR("Failed to set BSPI_MODE mode");
 		free(benchBuff);
 		return -1;
@@ -768,7 +762,7 @@ int test_readBenchmark(void)
 	LOG_INFO("=== END READ BENCHMARK ===");
 
 	free(benchBuff);
-	return EOK;
+	return 0;
 }
 
 
@@ -821,5 +815,5 @@ int test_writeBenchmark(void)
 
 	free(txBuff);
 	free(rxBuff);
-	return EOK;
+	return 0;
 }
