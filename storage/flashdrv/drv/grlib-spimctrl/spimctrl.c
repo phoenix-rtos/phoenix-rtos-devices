@@ -4,11 +4,9 @@
  * GRLIB SPIMCTRL driver
  *
  * Copyright 2025 Phoenix Systems
- * Author: Lukasz Leczkowski
+ * Author: Lukasz Leczkowski, Amelia Waszkowska
  *
- * This file is part of Phoenix-RTOS.
- *
- * %LICENSE%
+ * SPDX-License-Identifier: BSD-3-Clause
  */
 
 #include <errno.h>
@@ -23,23 +21,23 @@
 
 /* Configuration register */
 
-#define DCYCLES (0xFUL << 8)
-#define READ_CMD_MASK (0xFFu)
+#define DCYCLES          (0xFUL << 8)
+#define READ_CMD_MASK    (0xFFu)
 #define WRITE_CMD_MASK   (0xFFu << 24)
-#define DSPI (1 << 12)
-#define QSPI (1 << 13)
+#define DSPI             (1 << 12)
+#define QSPI             (1 << 13)
 #define EXTENDED_ADDRESS (1 << 14)
-#define DBYTE (1 << 15)
-#define DOUT (1 << 16)
-#define QOUT (1 << 17)
-#define DIN (1 << 18)
-#define QIN (1 << 19)
-#define XIP (1 << 20)
+#define DBYTE            (1 << 15)
+#define DOUT             (1 << 16)
+#define QOUT             (1 << 17)
+#define DIN              (1 << 18)
+#define QIN              (1 << 19)
+#define XIP              (1 << 20)
 
 /* Control register */
 
 #define USR_CTRL (1 << 0)
-#define EAS (1 << 2)
+#define EAS      (1 << 2)
 #define CHIP_SEL (1 << 3)
 #define CORE_RST (1 << 4)
 
@@ -57,16 +55,65 @@ enum {
 	flash_rx,    /* Flash receive       : 0x0C */
 	flash_tx,    /* Flash transmit      : 0x10 */
 	flash_econf, /* EDAC configuration  : 0x14 */
-	flash_estat  /* EDAC status         : 0x18 */
+	flash_estat, /* EDAC status         : 0x18 */
+	flash_ctrl2, /* Flash control 2     : 0x1C */
+	flash_soff,  /*                     : 0x20 */
+	flash_doff,  /*                     : 0x24 */
+	flash_scaler /* Flash SCK scaler    : 0x28 */
 };
 
 
-static void spimctrl_userCtrl(volatile uint32_t *spimctrlBase)
+static void spimctrl_tx(volatile uint32_t *spimctrlBase, uint8_t cmd)
+{
+	*(spimctrlBase + flash_tx) = cmd;
+	while ((*(spimctrlBase + flash_stat) & OPER_DONE) == 0) { }
+	*(spimctrlBase + flash_stat) |= OPER_DONE;
+}
+
+
+static uint8_t spimctrl_rx(volatile uint32_t *spimctrlBase)
+{
+	while ((*(spimctrlBase + flash_stat) & CORE_BUSY) != 0) { } /* necessary for advanced spi modes */
+	uint32_t val = *(spimctrlBase + flash_rx) & 0xff;
+	return val;
+}
+
+
+static void spimctrl_enterUserCtrl(volatile uint32_t *spimctrlBase)
 {
 	uint32_t ctrl = *(spimctrlBase + flash_ctrl);
-    ctrl |= USR_CTRL;
-    ctrl &= ~CHIP_SEL;
-    *(spimctrlBase + flash_ctrl) = ctrl;
+
+	ctrl |= CHIP_SEL | USR_CTRL;
+	*(spimctrlBase + flash_ctrl) = ctrl;
+	(void)*(spimctrlBase + flash_ctrl);
+
+	*(spimctrlBase + flash_rx) = 0x00u;
+	while ((*(spimctrlBase + flash_stat) & OPER_DONE) == 0) { }
+	*(spimctrlBase + flash_stat) |= OPER_DONE;
+	(void)*(spimctrlBase + flash_rx);
+
+	ctrl &= ~CHIP_SEL;
+	*(spimctrlBase + flash_ctrl) = ctrl;
+	(void)*(spimctrlBase + flash_ctrl);
+}
+
+
+static void spimctrl_exitUserCtrl(volatile uint32_t *spimctrlBase)
+{
+	uint32_t ctrl = *(spimctrlBase + flash_ctrl);
+
+	ctrl |= CHIP_SEL;
+	*(spimctrlBase + flash_ctrl) = ctrl;
+	(void)*(spimctrlBase + flash_ctrl);
+
+	*(spimctrlBase + flash_rx) = 0x00u;
+	while ((*(spimctrlBase + flash_stat) & OPER_DONE) == 0) { }
+	*(spimctrlBase + flash_stat) |= OPER_DONE;
+	(void)*(spimctrlBase + flash_rx);
+
+	ctrl &= ~USR_CTRL;
+	*(spimctrlBase + flash_ctrl) = ctrl;
+	(void)*(spimctrlBase + flash_ctrl);
 }
 
 
@@ -86,7 +133,7 @@ static int spimctrl_ready(const struct spimctrl *spimctrl)
 
 static void spimctrl_addressMode(struct spimctrl *spimctrl, int extendedAddr)
 {
-    uint32_t cfg = *(spimctrl->base + flash_cfg);
+	uint32_t cfg = *(spimctrl->base + flash_cfg);
 
 	cfg &= ~READ_CMD_MASK;
 	if (extendedAddr != 0) {
@@ -98,7 +145,7 @@ static void spimctrl_addressMode(struct spimctrl *spimctrl, int extendedAddr)
 		cfg &= ~EXTENDED_ADDRESS;
 	}
 
-    *(spimctrl->base + flash_cfg) = cfg;
+	*(spimctrl->base + flash_cfg) = cfg;
 }
 
 
@@ -126,7 +173,7 @@ static uint32_t spimctrl_updateReadWriteCmds(struct spimctrl *spimctrl, uint32_t
 	cfg &= ~WRITE_CMD_MASK;
 	cfg |= ((uint32_t)writecmd << 24);
 
-    return cfg;
+	return cfg;
 }
 
 
@@ -171,7 +218,7 @@ void spimctrl_setSpiMode(struct spimctrl *spimctrl, SPIMode_t mode, uint8_t dumm
 
 			break;
 		default:
-			break; 
+			break;
 	}
 
 	cfg = spimctrl_updateReadWriteCmds(spimctrl, cfg, readOp, writeOp);
@@ -190,57 +237,37 @@ static void spimctrl_alternateScaler(volatile uint32_t *spimctrlBase)
 }
 
 
-void spimctrl_setDummyByte(volatile uint32_t *spimctrlBase)
-{
-	*(spimctrlBase + flash_cfg) |= DBYTE;
-}
-
-
-static void spimctrl_tx(volatile uint32_t *spimctrlBase, uint8_t cmd)
-{
-	*(spimctrlBase + flash_tx) = cmd;
-	while ((*(spimctrlBase + flash_stat) & OPER_DONE) == 0) { }
-	*(spimctrlBase + flash_stat) |= OPER_DONE;
-}
-
-
-static uint8_t spimctrl_rx(volatile uint32_t *spimctrlBase)
-{
-    while ((*(spimctrlBase + flash_stat) & CORE_BUSY) != 0) { } /* necessary for advanced spi modes */
-    uint32_t val = *(spimctrlBase + flash_rx) & 0xff;
-    *(spimctrlBase + flash_stat) |= OPER_DONE;
-    return val;
-}
-
-
 static void spimctrl_read(const struct spimctrl *spimctrl, struct xferOp *op)
 {
 	uint32_t cfg = *(spimctrl->base + flash_cfg);
-    spimctrl_userCtrl(spimctrl->base);
+	spimctrl_enterUserCtrl(spimctrl->base);
 
-    /* send command */
-    for (size_t i = 0; i < op->cmdLen; i++) {
-        spimctrl_tx(spimctrl->base, op->cmd[i]);
-    }
+	/* send command */
+	for (size_t i = 0; i < op->cmdLen; i++) {
+		spimctrl_tx(spimctrl->base, op->cmd[i]);
+	}
 
-    /* read data */
-    for (size_t i = 0; i < op->dataLen; i++) {
-		while ((*(spimctrl->base + flash_stat) & CORE_BUSY) != 0) { }
-		if(!(cfg & (QSPI | DSPI | QOUT | DOUT)))
-        	spimctrl_tx(spimctrl->base, 0x00u);
-		else
+	/* read data */
+	for (size_t i = 0; i < op->dataLen; i++) {
+		if (!(cfg & (QSPI | DSPI | QOUT | DOUT)))
+			spimctrl_tx(spimctrl->base, 0x00u);
+		else {
 			*(spimctrl->base + flash_rx) = 0x00u;
-        
-        op->rxData[i] = spimctrl_rx(spimctrl->base);
-    }
+			while ((*(spimctrl->base + flash_stat) & OPER_DONE) == 0) { }
+			*(spimctrl->base + flash_stat) |= OPER_DONE;
+		}
 
-    *(spimctrl->base + flash_ctrl) &= ~USR_CTRL;
+		op->rxData[i] = spimctrl_rx(spimctrl->base);
+	}
+	// *(spimctrl->base + flash_stat) |= OPER_DONE;
+
+	spimctrl_exitUserCtrl(spimctrl->base);
 }
 
 
 static void spimctrl_write(const struct spimctrl *spimctrl, struct xferOp *op)
 {
-	spimctrl_userCtrl(spimctrl->base);
+	spimctrl_enterUserCtrl(spimctrl->base);
 
 	/* Send command */
 	for (size_t i = 0; i < op->cmdLen; i++) {
@@ -252,7 +279,7 @@ static void spimctrl_write(const struct spimctrl *spimctrl, struct xferOp *op)
 		spimctrl_tx(spimctrl->base, op->txData[i]);
 	}
 
-	*(spimctrl->base + flash_ctrl) &= ~USR_CTRL;
+	spimctrl_exitUserCtrl(spimctrl->base);
 }
 
 
