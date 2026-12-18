@@ -29,7 +29,11 @@
 
 
 /* clang-format off */
-#define FLASH_ID(vid, pid) ( (((pid) & 0xffu) << 16) | ((pid) & 0xff00u) | ((vid) & 0xffu))
+#if defined(SPIM_LITTLE_ENDIAN) && (SPIM_LITTLE_ENDIAN != 0)
+	#define FLASH_ID(vid, pid) ( (((pid) & 0xffu) << 16) | ((pid) & 0xff00u) | ((vid) & 0xffu)) /* if little endian*/
+#else
+	#define FLASH_ID(vid, pid) ((((vid) & 0xffu) << 16) | ((pid) & 0xff00u) | ((pid) & 0xffu))
+#endif /* SPIM_LITTLE_ENDIAN */
 
 #define EVCR_QUAD_MASK (1u << 7) /* Quad Protocol */
 #define EVCR_DUAL_MASK (1u << 6) /* Dual Protocol */
