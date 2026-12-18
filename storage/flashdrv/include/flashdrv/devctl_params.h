@@ -14,7 +14,6 @@
 #ifndef _DEVCTL_PARAMS_H_
 #define _DEVCTL_PARAMS_H_
 
-
 enum {
 	flashdrv_devctl_Erase,
 	flashdrv_devctl_SPIMode,
@@ -28,16 +27,6 @@ typedef enum {
 	flashdrv_devctl_eraseChip,
 	Erase_MAX
 } EraseType_t;
-
-
-typedef enum {
-	BSPI, /* Basic SPI */
-	DOUT, /* Dual Output SPI */
-	DSPI, /* Dual SPI */
-	QOUT, /* Quad Output SPI */
-	QSPI, /* Quad SPI */
-	SPI_MAX
-} SPIMode_t;
 
 
 #endif /* _DEVCTL_PARAMS_H_ */
