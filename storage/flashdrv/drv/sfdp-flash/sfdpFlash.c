@@ -917,6 +917,15 @@ int nor_selSPIMode(struct spimctrl *spimctrl, SPIMode_t spiMode)
 
 void nor_forceRecoveryToSingleSPI(struct spimctrl *spimctrl)
 {
+	int res;
+	uint8_t checkEvcr = 0;
+
+	res = nor_readEVCR(spimctrl, &checkEvcr);
+	printf("EVCR: %d\n", checkEvcr);
+	if (res < 0) {
+		printf("niezbyt \n");
+	}
+
 	struct xferOp xfer;
 	uint8_t cmd;
 	uint8_t evcr = 0xFF;
@@ -932,6 +941,12 @@ void nor_forceRecoveryToSingleSPI(struct spimctrl *spimctrl)
 	xfer.txData = NULL;
 	xfer.dataLen = 0;
 	spimctrl_xfer(spimctrl, &xfer);
+
+	res = nor_readEVCR(spimctrl, &checkEvcr);
+	printf("EVCR: %d\n", checkEvcr);
+	if (res < 0) {
+		printf("niezbyt \n");
+	}
 
 	spimctrl_dSPI(spimctrl);
 
@@ -949,6 +964,12 @@ void nor_forceRecoveryToSingleSPI(struct spimctrl *spimctrl)
 	xfer.dataLen = 1;
 	spimctrl_xfer(spimctrl, &xfer);
 
+	res = nor_readEVCR(spimctrl, &checkEvcr);
+	printf("EVCR: %d\n", checkEvcr);
+	if (res < 0) {
+		printf("niezbyt \n");
+	}
+
 	spimctrl_oneSPI(spimctrl);
 
 	cmd = FLASH_CMD_WREN;
@@ -965,6 +986,12 @@ void nor_forceRecoveryToSingleSPI(struct spimctrl *spimctrl)
 	xfer.dataLen = 1;
 	spimctrl_xfer(spimctrl, &xfer);
 
+	res = nor_readEVCR(spimctrl, &checkEvcr);
+	printf("EVCR: %d\n", checkEvcr);
+	if (res < 0) {
+		printf("niezbyt \n");
+	}
+
 	xfer.txData = NULL;
 	xfer.dataLen = 0;
 	xfer.cmdLen = 1;
@@ -976,6 +1003,12 @@ void nor_forceRecoveryToSingleSPI(struct spimctrl *spimctrl)
 	cmd = FLASH_CMD_RST;
 	xfer.cmd = &cmd;
 	spimctrl_xfer(spimctrl, &xfer);
+
+	res = nor_readEVCR(spimctrl, &checkEvcr);
+	printf("EVCR: %d\n", checkEvcr);
+	if (res < 0) {
+		printf("niezbyt \n");
+	}
 
 	usleep(100);
 }
