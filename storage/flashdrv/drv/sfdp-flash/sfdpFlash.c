@@ -64,13 +64,10 @@ int activeDeviceIdx = -1;
 
 static struct {
 	void *base;
+
+	uint8_t readCmd;
+	uint8_t pageProgram;
 } common;
-
-uint8_t READ_CMD = FLASH_CMD_READ;
-uint8_t READ_4BYTE_CMD = FLASH_CMD_4B_READ;
-
-uint8_t PAGE_PROGRAM = FLASH_CMD_PP;
-uint8_t PAGE_PROGRAM_4BYTE = FLASH_CMD_4B_PP;
 
 
 static int nor_readId(struct spimctrl *spimctrl, uint32_t *id)
@@ -257,7 +254,6 @@ int nor_waitBusy(struct spimctrl *spimctrl, time_t timeout)
 	time_t now, end;
 	(void)gettime(&end, NULL);
 
-	// end += timeout * 10000;
 	end += timeout * 1000;
 
 	
@@ -501,7 +497,7 @@ int nor_pageProgram(struct spimctrl *spimctrl, addr_t addr, const void *src, siz
 
 	if ((!spimctrl->extendedAddress)) {
 
-		cmd[0] = PAGE_PROGRAM;
+		cmd[0] = common.pageProgram;
 		cmd[1] = (addr >> 16) & 0xff;
 		cmd[2] = (addr >> 8) & 0xff;
 		cmd[3] = addr & 0xff;
@@ -515,7 +511,7 @@ int nor_pageProgram(struct spimctrl *spimctrl, addr_t addr, const void *src, siz
 		xfer.cmdLen = 4;
 	}
 	else {
-		cmd[0] = PAGE_PROGRAM_4BYTE;
+		cmd[0] = common.pageProgram;
 		cmd[1] = (addr >> 24) & 0xff;
 		cmd[2] = (addr >> 16) & 0xff;
 		cmd[3] = (addr >> 8) & 0xff;
@@ -557,7 +553,7 @@ static ssize_t nor_readCmd(struct spimctrl *spimctrl, addr_t addr, void *data, s
 			return res;
 		}
 
-		cmd[0] = READ_CMD;
+		cmd[0] = common.readCmd;
 		cmd[1] = (addr >> 16) & 0xff;
 		cmd[2] = (addr >> 8) & 0xff;
 		cmd[3] = addr & 0xff;
@@ -566,7 +562,7 @@ static ssize_t nor_readCmd(struct spimctrl *spimctrl, addr_t addr, void *data, s
 		xfer.cmdLen = 4;
 	}
 	else {
-		cmd[0] = READ_4BYTE_CMD;
+		cmd[0] = common.readCmd;
 		cmd[1] = (addr >> 24) & 0xff;
 		cmd[2] = (addr >> 16) & 0xff;
 		cmd[3] = (addr >> 8) & 0xff;
@@ -760,14 +756,75 @@ static int nor_validateEVCR(struct spimctrl *spimctrl, SPIMode_t spiMode)
 }
 
 
-static int nor_enterSPIMode(struct spimctrl *spimctrl, SPIMode_t spiMode)
+static void setReadWriteOps(struct spimctrl *spimctrl, SPIMode_t spiMode)
+{
+	switch (spiMode) {
+		case BSPI_MODE:
+			if (!(spimctrl->extendedAddress)) {
+				common.readCmd = FLASH_CMD_READ;
+				common.pageProgram = FLASH_CMD_PP;
+			}
+			else {
+				common.readCmd = FLASH_CMD_4B_READ;
+				common.pageProgram = FLASH_CMD_4B_PP;
+			}
+
+			break;
+		case DOUT_MODE:
+			if (!(spimctrl->extendedAddress)) {
+				common.readCmd = FLASH_CMD_DOUTPUT_FASTREAD;
+				common.pageProgram = FLASH_CMD_PP;
+			}
+			else {
+				common.readCmd  = FLASH_CMD_4B_DOUTPUT_FASTREAD;
+				common.pageProgram = FLASH_CMD_4B_PP;
+			}
+
+			break;
+		case DSPI_MODE:
+			if (!(spimctrl->extendedAddress)) {
+				common.readCmd  = FLASH_CMD_DIO_FASTREAD;
+				common.pageProgram = FLASH_CMD_DIN_FP;
+			}
+			else {
+				common.readCmd  = FLASH_CMD_4B_DIO_FASTREAD;
+				common.pageProgram = FLASH_CMD_4B_PP;
+			}
+
+			break;
+		case QOUT_MODE:
+			if (!(spimctrl->extendedAddress)) {
+				common.readCmd  = FLASH_CMD_QOUTPUT_FASTREAD;
+				common.pageProgram = FLASH_CMD_PP;
+			}
+			else {
+				common.readCmd = FLASH_CMD_4B_QOUTPUT_FASTREAD;
+				common.pageProgram = FLASH_CMD_4B_PP;
+			}
+
+			break;
+		case QSPI_MODE:
+			if (!(spimctrl->extendedAddress)) {
+				common.readCmd  = FLASH_CMD_QIO_FASTREAD;
+				common.pageProgram = FLASH_CMD_EXTENDED_QIN_FP;
+			}
+			else {
+				common.readCmd  = FLASH_CMD_4B_QIO_FASTREAD;
+				common.pageProgram = FLASH_CMD_4B_PP; // FLASH_CMD_4B_EXTENDED_QIN_FP
+			}
+
+			break;
+		default:
+			break;
+	}
+}
+
+
+int nor_selSPIMode(struct spimctrl *spimctrl, SPIMode_t spiMode)
 {
 	int res;
 	uint8_t evcr = 0xFF;
 	uint8_t dummyCycles = 0;
-
-	uint8_t readCmd;
-	uint8_t writeCmd;
 
 	switch (spiMode) {
 		case BSPI_MODE:
@@ -776,16 +833,8 @@ static int nor_enterSPIMode(struct spimctrl *spimctrl, SPIMode_t spiMode)
 				return res;
 			}
 
-			if (!(spimctrl->extendedAddress)) {
-				readCmd = FLASH_CMD_READ;
-				writeCmd = FLASH_CMD_PP;
-			}
-			else {
-				readCmd = FLASH_CMD_4B_READ;
-				writeCmd = FLASH_CMD_4B_PP;
-			}
-
-			spimctrl_setSpiMode(spimctrl, BSPI_MODE, dummyCycles, readCmd, writeCmd);
+			setReadWriteOps(spimctrl, BSPI_MODE);
+			spimctrl_setSpiMode(spimctrl, BSPI_MODE, dummyCycles, common.readCmd, common.pageProgram);
 
 			break;
 		case DOUT_MODE:
@@ -801,16 +850,8 @@ static int nor_enterSPIMode(struct spimctrl *spimctrl, SPIMode_t spiMode)
 				return res;
 			}
 
-			if (!(spimctrl->extendedAddress)) {
-				readCmd = FLASH_CMD_DOUTPUT_FASTREAD;
-				writeCmd = FLASH_CMD_PP;
-			}
-			else {
-				readCmd = FLASH_CMD_4B_DOUTPUT_FASTREAD;
-				writeCmd = FLASH_CMD_4B_PP;
-			}
-
-			spimctrl_setSpiMode(spimctrl, DOUT_MODE, dummyCycles, readCmd, writeCmd);
+			setReadWriteOps(spimctrl, DOUT_MODE);
+			spimctrl_setSpiMode(spimctrl, DOUT_MODE, dummyCycles, common.readCmd, common.pageProgram);
 
 			break;
 		case DSPI_MODE:
@@ -827,16 +868,8 @@ static int nor_enterSPIMode(struct spimctrl *spimctrl, SPIMode_t spiMode)
 				return res;
 			}
 
-			if (!(spimctrl->extendedAddress)) {
-				readCmd = FLASH_CMD_DIO_FASTREAD;
-				writeCmd = FLASH_CMD_DIN_FP;
-			}
-			else {
-				readCmd = FLASH_CMD_4B_DIO_FASTREAD;
-				writeCmd = FLASH_CMD_4B_PP;
-			}
-
-			spimctrl_setSpiMode(spimctrl, DSPI_MODE, dummyCycles, readCmd, writeCmd);
+			setReadWriteOps(spimctrl, DSPI_MODE);
+			spimctrl_setSpiMode(spimctrl, DSPI_MODE, dummyCycles, common.readCmd , common.pageProgram);
 
 			break;
 		case QOUT_MODE:
@@ -852,16 +885,8 @@ static int nor_enterSPIMode(struct spimctrl *spimctrl, SPIMode_t spiMode)
 				return res;
 			}
 
-			if (!(spimctrl->extendedAddress)) {
-				readCmd = FLASH_CMD_QOUTPUT_FASTREAD;
-				writeCmd = FLASH_CMD_PP;
-			}
-			else {
-				readCmd = FLASH_CMD_4B_QOUTPUT_FASTREAD;
-				writeCmd = FLASH_CMD_4B_PP;
-			}
-
-			spimctrl_setSpiMode(spimctrl, QOUT_MODE, dummyCycles, readCmd, writeCmd);
+			setReadWriteOps(spimctrl, QOUT_MODE);
+			spimctrl_setSpiMode(spimctrl, QOUT_MODE, dummyCycles, common.readCmd , common.pageProgram);
 
 			break;
 		case QSPI_MODE:
@@ -878,85 +903,18 @@ static int nor_enterSPIMode(struct spimctrl *spimctrl, SPIMode_t spiMode)
 				return res;
 			}
 
-			if (!(spimctrl->extendedAddress)) {
-				readCmd = FLASH_CMD_QIO_FASTREAD;
-				writeCmd = FLASH_CMD_EXTENDED_QIN_FP;
-			}
-			else {
-				readCmd = FLASH_CMD_4B_QIO_FASTREAD;
-				writeCmd = FLASH_CMD_4B_PP;
-			}
-
-			spimctrl_setSpiMode(spimctrl, QSPI_MODE, dummyCycles, readCmd, writeCmd);
+			setReadWriteOps(spimctrl, QSPI_MODE);
+			spimctrl_setSpiMode(spimctrl, QSPI_MODE, dummyCycles, common.readCmd , common.pageProgram);
 
 			break;
 		default:
+			LOG_ERROR("No such SPI mode \n");
 			return -EINVAL;
 	}
 
 	res = nor_waitBusy(spimctrl, 100);
 	if (res < 0) {
 		return res;
-	}
-
-	return 0;
-}
-
-
-int nor_selSPIMode(struct spimctrl *spimctrl, SPIMode_t spiMode)
-{
-	int res;
-	res = nor_enterSPIMode(spimctrl, spiMode);
-	if (res < 0) {
-		return res;
-	}
-
-	switch (spiMode) {
-		case BSPI_MODE:
-			READ_CMD = FLASH_CMD_READ;
-			READ_4BYTE_CMD = FLASH_CMD_4B_READ;
-			PAGE_PROGRAM = FLASH_CMD_PP;
-			PAGE_PROGRAM_4BYTE = FLASH_CMD_4B_PP;
-			
-			break;
-		case DOUT_MODE:
-			READ_CMD = FLASH_CMD_DOUTPUT_FASTREAD;
-			READ_4BYTE_CMD = FLASH_CMD_4B_DOUTPUT_FASTREAD;
-			PAGE_PROGRAM = FLASH_CMD_PP;
-			PAGE_PROGRAM_4BYTE = FLASH_CMD_4B_PP;
-
-
-			break;
-
-		case DSPI_MODE:
-			READ_CMD = FLASH_CMD_DIO_FASTREAD;
-			READ_4BYTE_CMD = FLASH_CMD_4B_DIO_FASTREAD;
-			PAGE_PROGRAM = FLASH_CMD_DIN_FP;
-			PAGE_PROGRAM_4BYTE = FLASH_CMD_4B_PP;
-
-			break;
-
-		case QOUT_MODE:
-			READ_CMD = FLASH_CMD_QOUTPUT_FASTREAD;
-			READ_4BYTE_CMD = FLASH_CMD_4B_QOUTPUT_FASTREAD;
-			PAGE_PROGRAM = FLASH_CMD_PP;
-			PAGE_PROGRAM_4BYTE = FLASH_CMD_4B_PP;
-
-			break;
-
-		case QSPI_MODE:
-			READ_CMD = FLASH_CMD_QIO_FASTREAD;
-			READ_4BYTE_CMD = FLASH_CMD_4B_QIO_FASTREAD;
-			PAGE_PROGRAM = FLASH_CMD_EXTENDED_QIN_FP;
-			PAGE_PROGRAM_4BYTE = FLASH_CMD_4B_EXTENDED_QIN_FP;
-
-			break;
-
-		default:
-			LOG_ERROR("No such SPI mode \n");
-			res = -EINVAL;
-
-			break;
 	}
 
 	res = nor_validateEVCR(spimctrl, spiMode);
@@ -968,19 +926,141 @@ int nor_selSPIMode(struct spimctrl *spimctrl, SPIMode_t spiMode)
 }
 
 
+// void nor_forceRecoveryToSingleSPI(struct spimctrl *spimctrl)
+// {
+// 	int res;
+// 	uint8_t checkEvcr = 0;
+
+// 	uint8_t dummyCycles = 1;
+// 	uint8_t readCmd;
+// 	uint8_t writeCmd;
+
+// 	res = nor_readEVCR(spimctrl, &checkEvcr);
+// 	printf("EVCR: %d\n", checkEvcr);
+// 	if (res < 0) {
+// 		printf("niezbyt \n");
+// 	}
+
+// 	struct xferOp xfer;
+// 	uint8_t cmd;
+// 	uint8_t evcr = 0xFF;
+
+// 	memset(&xfer, 0, sizeof(xfer));
+// 	xfer.type = xfer_opWrite;
+
+// 	if (!(spimctrl->extendedAddress)) {
+// 		readCmd = FLASH_CMD_QIO_FASTREAD;
+// 		writeCmd = FLASH_CMD_EXTENDED_QIN_FP;
+// 	}
+// 	else {
+// 		readCmd = FLASH_CMD_4B_QIO_FASTREAD;
+// 		writeCmd = FLASH_CMD_4B_PP;
+// 	}
+// 	spimctrl_setSpiMode(spimctrl, QSPI_MODE, dummyCycles, readCmd, writeCmd);
+
+// 	cmd = FLASH_CMD_RESET_QUADIO;
+// 	xfer.cmd = &cmd;
+// 	xfer.cmdLen = 1;
+// 	xfer.txData = NULL;
+// 	xfer.dataLen = 0;
+// 	spimctrl_xfer(spimctrl, &xfer);
+
+// 	res = nor_readEVCR(spimctrl, &checkEvcr);
+// 	printf("EVCR: %d\n", checkEvcr);
+// 	if (res < 0) {
+// 		printf("niezbyt \n");
+// 	}
+
+// 	if (!(spimctrl->extendedAddress)) {
+// 		readCmd = FLASH_CMD_DIO_FASTREAD;
+// 		writeCmd = FLASH_CMD_DIN_FP;
+// 	}
+// 	else {
+// 		readCmd = FLASH_CMD_4B_DIO_FASTREAD;
+// 		writeCmd = FLASH_CMD_4B_PP;
+// 	}
+// 	spimctrl_setSpiMode(spimctrl, DSPI_MODE, dummyCycles, readCmd, writeCmd);
+
+// 	cmd = FLASH_CMD_WREN;
+// 	xfer.cmd = &cmd;
+// 	xfer.cmdLen = 1;
+// 	xfer.txData = NULL;
+// 	xfer.dataLen = 0;
+// 	spimctrl_xfer(spimctrl, &xfer);
+
+// 	cmd = FLASH_CMD_WRITE_EVCR;
+// 	xfer.cmd = &cmd;
+// 	xfer.cmdLen = 1;
+// 	xfer.txData = &evcr;
+// 	xfer.dataLen = 1;
+// 	spimctrl_xfer(spimctrl, &xfer);
+
+// 	res = nor_readEVCR(spimctrl, &checkEvcr);
+// 	printf("EVCR: %d\n", checkEvcr);
+// 	if (res < 0) {
+// 		printf("niezbyt \n");
+// 	}
+
+// 	if (!(spimctrl->extendedAddress)) {
+// 		readCmd = FLASH_CMD_READ;
+// 		writeCmd = FLASH_CMD_PP;
+// 	}
+// 	else {
+// 		readCmd = FLASH_CMD_4B_READ;
+// 		writeCmd = FLASH_CMD_4B_PP;
+// 	}
+// 	spimctrl_setSpiMode(spimctrl, BSPI_MODE, dummyCycles, readCmd, writeCmd);
+
+// 	cmd = FLASH_CMD_WREN;
+// 	xfer.cmd = &cmd;
+// 	xfer.cmdLen = 1;
+// 	xfer.txData = NULL;
+// 	xfer.dataLen = 0;
+// 	spimctrl_xfer(spimctrl, &xfer);
+
+// 	cmd = FLASH_CMD_WRITE_EVCR;
+// 	xfer.cmd = &cmd;
+// 	xfer.cmdLen = 1;
+// 	xfer.txData = &evcr;
+// 	xfer.dataLen = 1;
+// 	spimctrl_xfer(spimctrl, &xfer);
+
+// 	res = nor_readEVCR(spimctrl, &checkEvcr);
+// 	printf("EVCR: %d\n", checkEvcr);
+// 	if (res < 0) {
+// 		printf("niezbyt \n");
+// 	}
+
+// 	xfer.txData = NULL;
+// 	xfer.dataLen = 0;
+// 	xfer.cmdLen = 1;
+
+// 	cmd = FLASH_CMD_RSTEN;
+// 	xfer.cmd = &cmd;
+// 	spimctrl_xfer(spimctrl, &xfer);
+
+// 	cmd = FLASH_CMD_RST;
+// 	xfer.cmd = &cmd;
+// 	spimctrl_xfer(spimctrl, &xfer);
+
+// 	res = nor_readEVCR(spimctrl, &checkEvcr);
+// 	printf("EVCR: %d\n", checkEvcr);
+// 	if (res < 0) {
+// 		printf("niezbyt \n");
+// 	}
+
+// 	usleep(100);
+// }
+
+
 void nor_forceRecoveryToSingleSPI(struct spimctrl *spimctrl)
 {
 	int res;
 	uint8_t checkEvcr = 0;
-
 	uint8_t dummyCycles = 0;
-	uint8_t readCmd;
-	uint8_t writeCmd;
 
 	res = nor_readEVCR(spimctrl, &checkEvcr);
-	printf("EVCR: %d\n", checkEvcr);
 	if (res < 0) {
-		printf("niezbyt \n");
 	}
 
 	struct xferOp xfer;
@@ -990,15 +1070,8 @@ void nor_forceRecoveryToSingleSPI(struct spimctrl *spimctrl)
 	memset(&xfer, 0, sizeof(xfer));
 	xfer.type = xfer_opWrite;
 
-	if (!(spimctrl->extendedAddress)) {
-		readCmd = FLASH_CMD_QIO_FASTREAD;
-		writeCmd = FLASH_CMD_EXTENDED_QIN_FP;
-	}
-	else {
-		readCmd = FLASH_CMD_4B_QIO_FASTREAD;
-		writeCmd = FLASH_CMD_4B_PP;
-	}
-	spimctrl_setSpiMode(spimctrl, QSPI_MODE, dummyCycles, readCmd, writeCmd);
+	setReadWriteOps(spimctrl, QSPI_MODE);
+	spimctrl_setSpiMode(spimctrl, QSPI_MODE, dummyCycles, common.readCmd, common.pageProgram);
 
 	cmd = FLASH_CMD_RESET_QUADIO;
 	xfer.cmd = &cmd;
@@ -1008,20 +1081,12 @@ void nor_forceRecoveryToSingleSPI(struct spimctrl *spimctrl)
 	spimctrl_xfer(spimctrl, &xfer);
 
 	res = nor_readEVCR(spimctrl, &checkEvcr);
-	printf("EVCR: %d\n", checkEvcr);
 	if (res < 0) {
-		printf("niezbyt \n");
+
 	}
 
-	if (!(spimctrl->extendedAddress)) {
-		readCmd = FLASH_CMD_DIO_FASTREAD;
-		writeCmd = FLASH_CMD_DIN_FP;
-	}
-	else {
-		readCmd = FLASH_CMD_4B_DIO_FASTREAD;
-		writeCmd = FLASH_CMD_4B_PP;
-	}
-	spimctrl_setSpiMode(spimctrl, DSPI_MODE, dummyCycles, readCmd, writeCmd);
+	setReadWriteOps(spimctrl, DSPI_MODE);
+	spimctrl_setSpiMode(spimctrl, DSPI_MODE, dummyCycles, common.readCmd, common.pageProgram);
 
 	cmd = FLASH_CMD_WREN;
 	xfer.cmd = &cmd;
@@ -1038,20 +1103,11 @@ void nor_forceRecoveryToSingleSPI(struct spimctrl *spimctrl)
 	spimctrl_xfer(spimctrl, &xfer);
 
 	res = nor_readEVCR(spimctrl, &checkEvcr);
-	printf("EVCR: %d\n", checkEvcr);
 	if (res < 0) {
-		printf("niezbyt \n");
 	}
 
-	if (!(spimctrl->extendedAddress)) {
-		readCmd = FLASH_CMD_READ;
-		writeCmd = FLASH_CMD_PP;
-	}
-	else {
-		readCmd = FLASH_CMD_4B_READ;
-		writeCmd = FLASH_CMD_4B_PP;
-	}
-	spimctrl_setSpiMode(spimctrl, BSPI_MODE, dummyCycles, readCmd, writeCmd);
+	setReadWriteOps(spimctrl, BSPI_MODE);
+	spimctrl_setSpiMode(spimctrl, BSPI_MODE, dummyCycles, common.readCmd, common.pageProgram);
 
 	cmd = FLASH_CMD_WREN;
 	xfer.cmd = &cmd;
@@ -1068,9 +1124,7 @@ void nor_forceRecoveryToSingleSPI(struct spimctrl *spimctrl)
 	spimctrl_xfer(spimctrl, &xfer);
 
 	res = nor_readEVCR(spimctrl, &checkEvcr);
-	printf("EVCR: %d\n", checkEvcr);
 	if (res < 0) {
-		printf("niezbyt \n");
 	}
 
 	xfer.txData = NULL;
@@ -1086,9 +1140,7 @@ void nor_forceRecoveryToSingleSPI(struct spimctrl *spimctrl)
 	spimctrl_xfer(spimctrl, &xfer);
 
 	res = nor_readEVCR(spimctrl, &checkEvcr);
-	printf("EVCR: %d\n", checkEvcr);
 	if (res < 0) {
-		printf("niezbyt \n");
 	}
 
 	usleep(100);
@@ -1170,8 +1222,10 @@ static int nor_probe(struct _storage_devCtx_t *ctx)
 			break;
 		}
 	}
+	printf("ID %d\n", jedecId);
 
 	if (res != 0) {
+		LOG_ERROR("failed to  ");
 		return res;
 	}
 
@@ -1221,6 +1275,8 @@ int nor_flash_init(struct _storage_devCtx_t *ctx, addr_t flashBase)
 	nor_selectAddressMode(ctx->spimctrl);
 
 	nor_selSPIMode(ctx->spimctrl, BSPI_MODE);
+
+	setReadWriteOps(ctx->spimctrl, BSPI_MODE);
 
 	nor_setOutputDriverStrength(ctx->spimctrl, LOW_IMPED);
 
