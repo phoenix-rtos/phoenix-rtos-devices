@@ -10,7 +10,7 @@
 NAME := gr765-flash-tests
 LOCAL_SRCS := tests.c flashsrv_tests.c test_helpers.c
 DEPS := flashdrv
-LIBS := libstorage libptable
+LIBS := libstorage libptable libtrace
 
 include $(binary.mk)
 

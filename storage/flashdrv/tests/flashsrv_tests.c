@@ -18,6 +18,8 @@
 #include "test_helpers.h"
 
 
+
+
 #if TRIPLE_REDUNDANCY_MODE
 static const char *partitions[] = {
 	PARTITION_1,
@@ -226,6 +228,7 @@ int test_flashsrv_writeAndReadPageSequence(void)
 /* Test mtWrite -> mtSync -> mtRead with unaligned offsets */
 int test_flashsrv_writeAndReadUnaligned(void)
 {
+
 	oid_t oid;
 	const off_t addr = 0x2050;
 	const size_t size = 0x180;
@@ -244,11 +247,13 @@ int test_flashsrv_writeAndReadUnaligned(void)
 	const char *part_path = DEFAULT_PARTITION;
 
 	if (erase_write_read_print(oid, addr, size, sectorSize, checkValue, part_path) < 0) {
-		return -1;
+		//return -1;
 	}
 #endif /* TRIPLE_REDUNDANCY_MODE */
 
-	return EOK;
+
+
+	return -1;
 }
 
 
