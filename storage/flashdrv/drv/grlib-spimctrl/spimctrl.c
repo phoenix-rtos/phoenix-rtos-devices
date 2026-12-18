@@ -139,7 +139,7 @@ static void spimctrl_addressMode(struct spimctrl *spimctrl)
 {
 	uint32_t cfg = *(spimctrl->base + flash_cfg);
 
-#if USE_4BYTE_MODE
+#if defined(USE_4BYTE_MODE) && (USE_4BYTE_MODE != 0)
 	uint8_t readcmd = FLASH_CMD_4B_READ;
 	spimctrl->extendedAddress = 1;
 	cfg &= ~READ_CMD_MASK;
@@ -229,7 +229,7 @@ void spimctrl_setSpiMode(struct spimctrl *spimctrl, SPIMode_t mode, uint8_t dumm
 
 static void spimctrl_alternateScaler(volatile uint32_t *spimctrlBase)
 {
-#if ENABLE_ALTERNATE_SCALER
+#if defined(ENABLE_ALTERNATE_SCALER) && (ENABLE_ALTERNATE_SCALER != 0)
 	*(spimctrlBase + flash_ctrl) |= EAS;
 #else
 	*(spimctrlBase + flash_ctrl) &= ~EAS;
