@@ -6,9 +6,7 @@
  * Copyright 2025 Phoenix Systems
  * Author: Lukasz Leczkowski
  *
- * This file is part of Phoenix-RTOS.
- *
- * %LICENSE%
+ * SPDX-License-Identifier: BSD-3-Clause
  */
 
 #ifndef _SPIMCTRL_H_
@@ -16,6 +14,13 @@
 
 #include <stdint.h>
 #include <sys/types.h>
+#include <flashdrv/spi_params.h>
+
+#define FLASH0_AHB_ADDR 0xC0000000
+
+#ifndef SPIMCTRL0_BASE
+#define SPIMCTRL0_BASE ((void *)0xFFF00000)
+#endif
 
 
 struct spimctrl {
@@ -51,7 +56,12 @@ void spimctrl_reset(const struct spimctrl *spimctrl);
 int spimctrl_init(struct spimctrl *spimctrl, addr_t mctrlBase);
 
 
+/* Destroy spimctrl instance */
 void spimctrl_destroy(struct spimctrl *spimctrl);
+
+
+/* Change SPI mode */
+void spimctrl_setSpiMode(struct spimctrl *spimctrl, SPIMode_t mode, uint8_t dummyCycles, uint8_t readOp, uint8_t writeOp);
 
 
 #endif
