@@ -884,6 +884,55 @@ void nor_forceRecoveryToSingleSPI(struct spimctrl *spimctrl)
 }
 
 
+static int nor_setOutputDriverStrength(struct spimctrl *spimctrl, OutputDriverStrength_t impedance)
+{
+	int res;
+	struct xferOp xfer;
+	uint8_t cmd;
+	uint8_t evcr = 0xFF;
+
+	switch (impedance) {
+		case HIGH_IMPED:
+			evcr = 0xFC;
+			break;
+
+		case MEDIUM_IMPED:
+			evcr = 0xFE;
+			break;
+
+		case LOW_IMPED:
+			evcr = 0xFF;
+			break;
+
+		default:
+			break;
+	}
+
+	memset(&xfer, 0, sizeof(xfer));
+	xfer.type = xfer_opWrite;
+
+	res = nor_writeEnable(spimctrl, write_enable);
+	if (res < EOK) {
+		return res;
+	}
+
+	cmd = FLASH_CMD_WRITE_EVCR;
+	xfer.cmd = &cmd;
+	xfer.cmdLen = 1;
+	xfer.txData = &evcr;
+	xfer.dataLen = 1;
+
+	res = spimctrl_xfer(spimctrl, &xfer);
+	if (res < EOK) {
+		return res;
+	}
+
+	res = EOK;
+
+	return res;
+}
+
+
 static int nor_probe(struct _storage_devCtx_t *ctx)
 {
 	int res;
@@ -961,6 +1010,8 @@ int nor_flash_init(struct _storage_devCtx_t *ctx, addr_t flashBase)
 	nor_selectAddressMode(ctx->spimctrl);
 
 	nor_selSPIMode(ctx->spimctrl, BSPI);
+
+	nor_setOutputDriverStrength(ctx->spimctrl, LOW_IMPED);
 
 	return EOK;
 }
