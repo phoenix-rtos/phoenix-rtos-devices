@@ -110,6 +110,12 @@ static void spimctrl_addressMode(struct spimctrl *spimctrl)
 }
 
 
+static void spimctrl_setScaler(struct spimctrl *spimctrl, uint32_t scaler)
+{
+	*(spimctrl->base + flash_scaler) = scaler;
+}
+
+
 static uint32_t spimctrl_updateReadWriteCmds(struct spimctrl *spimctrl, uint32_t cfg, uint8_t readCmd, uint8_t writeCmd)
 {
 	uint8_t readcmd = readCmd;
@@ -291,6 +297,9 @@ int spimctrl_init(struct spimctrl *spimctrl, addr_t mctrlBase)
 
 	/* Set alternate scaler policy */
 	spimctrl_alternateScaler(spimctrl->base);
+
+	/* Set regular scaler */
+	spimctrl_setScaler(spimctrl, 15);
 
 	return 0;
 }
