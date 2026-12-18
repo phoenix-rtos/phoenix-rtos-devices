@@ -15,10 +15,8 @@
 #ifndef _SFDP_FLASH_H_
 #define _SFDP_FLASH_H_
 
-#include <stdbool.h>
 #include <storage/storage.h>
 #include <flashdrv/sfdp.h>
-#include <flashdrv/devctl_params.h>
 #include "../grlib-spimctrl/spimctrl.h"
 
 
