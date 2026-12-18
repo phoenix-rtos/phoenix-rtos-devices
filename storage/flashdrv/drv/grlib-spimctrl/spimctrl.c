@@ -18,7 +18,6 @@
 
 #include "spimctrl.h"
 #include "../commands/flash_cmds.h"
-#include "../sfdp-flash/MT25Q_cmds.h"
 
 
 
@@ -68,26 +67,6 @@ enum {
 };
 
 
-// static void spimctrl_enterUserCtrl(volatile uint32_t *spimctrlBase)
-// {
-// 	uint32_t ctrl = *(spimctrlBase + flash_ctrl);
-
-// 	/* assert CS high before entering user control */
-// 	ctrl |= CHIP_SEL;
-// 	*(spimctrlBase + flash_ctrl) = ctrl;
-
-// 	/* add a few cycles of a delay */
-// 	__asm__ volatile("nop");
-// 	__asm__ volatile("nop");
-// 	__asm__ volatile("nop");
-
-// 	/* enter user control */
-// 	ctrl |= USR_CTRL;
-// 	ctrl &= ~CHIP_SEL;
-// 	*(spimctrlBase + flash_ctrl) = ctrl;
-// }
-
-
 static void spimctrl_tx(volatile uint32_t *spimctrlBase, uint8_t cmd)
 {
 	*(spimctrlBase + flash_tx) = cmd;
@@ -100,7 +79,6 @@ static uint8_t spimctrl_rx(volatile uint32_t *spimctrlBase)
 {
 	while ((*(spimctrlBase + flash_stat) & CORE_BUSY) != 0) { } /* necessary for advanced spi modes */
 	uint32_t val = *(spimctrlBase + flash_rx) & 0xff;
-	//*(spimctrlBase + flash_stat) |= OPER_DONE;
 	return val;
 }
 
@@ -141,16 +119,6 @@ static void spimctrl_exitUserCtrl(volatile uint32_t *spimctrlBase)
 	*(spimctrlBase + flash_ctrl) = ctrl;
 	(void)*(spimctrlBase + flash_ctrl);
 }
-
-
-// static void spimctrl_exitUserCtrl(volatile uint32_t *spimctrlBase)
-// {
-// 	uint32_t ctrl = *(spimctrlBase + flash_ctrl);
-
-// 	ctrl &= ~USR_CTRL;
-// 	ctrl |= CHIP_SEL;
-// 	*(spimctrlBase + flash_ctrl) = ctrl;
-// }
 
 
 static int spimctrl_busy(const struct spimctrl *spimctrl)
@@ -220,126 +188,41 @@ static uint32_t spimctrl_setDummyCycles(struct spimctrl *spimctrl, uint32_t cfg,
 }
 
 
-void spimctrl_oneSPI(struct spimctrl *spimctrl)
+void spimctrl_setSpiMode(struct spimctrl *spimctrl, SPIMode_t mode, uint8_t dummyCycles, uint8_t readOp, uint8_t writeOp)
 {
 	uint32_t cfg = *(spimctrl->base + flash_cfg);
-	cfg &= ~(DSPI | DOUT | QOUT | QSPI | DIN | QIN);
 
-	uint8_t readCmd;
-	uint8_t writeCmd;
+	switch (mode) {
+		case BSPI_MODE:
+			cfg &= ~(DSPI | DOUT | QOUT | QSPI | DIN | QIN);
 
-	if (!(spimctrl->extendedAddress)) {
-		readCmd = FLASH_CMD_READ;
-		writeCmd = FLASH_CMD_PP;
-	}
-	else {
-		readCmd = FLASH_CMD_4B_READ;
-		writeCmd = FLASH_CMD_4B_PP;
-	}
+			break;
+		case DOUT_MODE:
+			cfg &= ~(DSPI | DOUT | QOUT | QSPI | DIN | QIN);
+			cfg |= DOUT;
 
-	cfg = spimctrl_updateReadWriteCmds(spimctrl, cfg, readCmd, writeCmd);
-	cfg = spimctrl_setDummyCycles(spimctrl, cfg, 0);
-	*(spimctrl->base + flash_cfg) = cfg;
-}
+			break;
+		case DSPI_MODE:
+			cfg &= ~(DSPI | DOUT | QOUT | QSPI | DIN | QIN);
+			cfg |= DSPI;
 
+			break;
+		case QOUT_MODE:
+			cfg &= ~(DSPI | DOUT | QOUT | QSPI | DIN | QIN);
+			cfg |= QOUT;
 
-void spimctrl_doutSPI(struct spimctrl *spimctrl)
-{
-	uint32_t cfg = *(spimctrl->base + flash_cfg);
-	cfg &= ~(DSPI | DOUT | QOUT | QSPI | DIN | QIN);
-	cfg |= DOUT;
+			break;
+		case QSPI_MODE:
+			cfg &= ~(DSPI | DOUT | QOUT | QSPI | DIN | QIN);
+			cfg |= QSPI;
 
-	uint8_t readCmd;
-	uint8_t writeCmd;
-
-	if (!(spimctrl->extendedAddress)) {
-		readCmd = FLASH_CMD_DOUTPUT_FASTREAD;
-		writeCmd = FLASH_CMD_PP;
-	}
-	else {
-		readCmd = FLASH_CMD_4B_DOUTPUT_FASTREAD;
-		writeCmd = FLASH_CMD_4B_PP;
+			break;
+		default:
+			break; 
 	}
 
-	cfg = spimctrl_updateReadWriteCmds(spimctrl, cfg, readCmd, writeCmd);
-	// cfg = spimctrl_setDummyCycles(spimctrl, cfg, 8);
-	cfg = spimctrl_setDummyCycles(spimctrl, cfg, 1);
-	*(spimctrl->base + flash_cfg) = cfg;
-}
-
-
-void spimctrl_dSPI(struct spimctrl *spimctrl)
-{
-	uint32_t cfg = *(spimctrl->base + flash_cfg);
-	cfg &= ~(DSPI | DOUT | QOUT | QSPI | DIN | QIN);
-	cfg |= DSPI;
-
-	uint8_t readCmd;
-	uint8_t writeCmd;
-
-	if (!(spimctrl->extendedAddress)) {
-		readCmd = FLASH_CMD_DIO_FASTREAD;
-		writeCmd = FLASH_CMD_DIN_FP;
-	}
-	else {
-		readCmd = FLASH_CMD_4B_DIO_FASTREAD;
-		writeCmd = FLASH_CMD_4B_PP;
-	}
-
-	cfg = spimctrl_updateReadWriteCmds(spimctrl, cfg, readCmd, writeCmd);
-	// cfg = spimctrl_setDummyCycles(spimctrl, cfg, 8);
-	cfg = spimctrl_setDummyCycles(spimctrl, cfg, 1);
-	*(spimctrl->base + flash_cfg) = cfg;
-}
-
-
-void spimctrl_qoutSPI(struct spimctrl *spimctrl)
-{
-	uint32_t cfg = *(spimctrl->base + flash_cfg);
-	cfg &= ~(DSPI | DOUT | QOUT | QSPI | DIN | QIN);
-	cfg |= QOUT;
-
-	uint8_t readCmd;
-	uint8_t writeCmd;
-
-	if (!(spimctrl->extendedAddress)) {
-		readCmd = FLASH_CMD_QOUTPUT_FASTREAD;
-		writeCmd = FLASH_CMD_PP;
-	}
-	else {
-		readCmd = FLASH_CMD_4B_QOUTPUT_FASTREAD;
-		writeCmd = FLASH_CMD_4B_PP;
-	}
-
-	cfg = spimctrl_updateReadWriteCmds(spimctrl, cfg, readCmd, writeCmd);
-	// cfg = spimctrl_setDummyCycles(spimctrl, cfg, 8);
-	cfg = spimctrl_setDummyCycles(spimctrl, cfg, 1);
-	*(spimctrl->base + flash_cfg) = cfg;
-}
-
-
-void spimctrl_qSPI(struct spimctrl *spimctrl)
-{
-	uint32_t cfg = *(spimctrl->base + flash_cfg);
-	cfg &= ~(DSPI | DOUT | QOUT | QSPI | DIN | QIN);
-	cfg |= QSPI;
-
-	uint8_t readCmd;
-	uint8_t writeCmd;
-
-	if (!(spimctrl->extendedAddress)) {
-		readCmd = FLASH_CMD_QIO_FASTREAD;
-		writeCmd = FLASH_CMD_EXTENDED_QIN_FP;
-	}
-	else {
-		readCmd = FLASH_CMD_4B_QIO_FASTREAD;
-		//writeCmd = FLASH_CMD_4B_EXTENDED_QIN_FP;
-		writeCmd = FLASH_CMD_4B_PP;
-	}
-
-	cfg = spimctrl_updateReadWriteCmds(spimctrl, cfg, readCmd, writeCmd);
-	// cfg = spimctrl_setDummyCycles(spimctrl, cfg, 10);
-	cfg = spimctrl_setDummyCycles(spimctrl, cfg, 1);
+	cfg = spimctrl_updateReadWriteCmds(spimctrl, cfg, readOp, writeOp);
+	cfg = spimctrl_setDummyCycles(spimctrl, cfg, dummyCycles);
 	*(spimctrl->base + flash_cfg) = cfg;
 }
 
@@ -352,15 +235,6 @@ static void spimctrl_alternateScaler(volatile uint32_t *spimctrlBase)
 	*(spimctrlBase + flash_ctrl) &= ~EAS;
 #endif /* ENABLE_ALTERNATE_SCALER */
 }
-
-
-void spimctrl_setDummyByte(volatile uint32_t *spimctrlBase)
-{
-	*(spimctrlBase + flash_cfg) |= DBYTE;
-}
-
-
-
 
 
 static void spimctrl_read(const struct spimctrl *spimctrl, struct xferOp *op)
@@ -411,15 +285,8 @@ static void spimctrl_write(const struct spimctrl *spimctrl, struct xferOp *op)
 
 int spimctrl_xfer(const struct spimctrl *spimctrl, struct xferOp *op)
 {
-	// if ((spimctrl_busy(spimctrl) == 1) || spimctrl_ready(spimctrl) == 0) {
-	// 	return -EBUSY;
-	// }
-	if (spimctrl_busy(spimctrl) == 1) {
-		return 122;
-	}
-
-		if (spimctrl_ready(spimctrl) == 0) {
-		return 123;
+	if ((spimctrl_busy(spimctrl) == 1) || spimctrl_ready(spimctrl) == 0) {
+		return -EBUSY;
 	}
 
 	switch (op->type) {

@@ -16,6 +16,7 @@
 
 #include <stdint.h>
 #include <sys/types.h>
+#include <flashdrv/spi_params.h>
 
 #define FLASH0_AHB_ADDR 0xC0000000
 
@@ -62,28 +63,8 @@ int spimctrl_init(struct spimctrl *spimctrl, addr_t mctrlBase);
 void spimctrl_destroy(struct spimctrl *spimctrl);
 
 
-/* Enter default SPI mode (1-1-1) */
-void spimctrl_oneSPI(struct spimctrl *spimctrl);
-
-
-/* Enter dual output SPI mode (1-1-2) on read. Write page is executed in default SPI mode (1-1-1) */
-void spimctrl_doutSPI(struct spimctrl *spimctrl);
-
-
-/* Enter dual SPI mode (2-2-2) */
-void spimctrl_dSPI(struct spimctrl *spimctrl);
-
-
-/* Enter quad output SPI mode (1-1-4) on read. Write page is executed in default SPI mode (1-1-1) */
-void spimctrl_qoutSPI(struct spimctrl *spimctrl);
-
-
-/* Enter quad SPI mode (4-4-4) */
-void spimctrl_qSPI(struct spimctrl *spimctrl);
-
-
-/* Set dummy byte */
-void spimctrl_setDummyByte(volatile uint32_t *spimctrlBase);
+/* Change SPI mode */
+void spimctrl_setSpiMode(struct spimctrl *spimctrl, SPIMode_t mode, uint8_t dummyCycles, uint8_t readOp, uint8_t writeOp);
 
 
 #endif
