@@ -8,4 +8,5 @@
 NAME := pc-tty
 SRCS := $(wildcard tty/pc-tty/*.c)
 DEP_LIBS := libtty libklog
+LOCAL_SBOM := sbom.json
 include $(binary.mk)
