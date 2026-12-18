@@ -48,6 +48,9 @@
 #define MAX_DRIVERS 4
 
 
+#include <sys/threads.h>
+
+
 struct flashsrv_opts {
 	const struct flash_driver *driver;
 	addr_t mctrlBase;
@@ -167,6 +170,8 @@ static int flashsrv_devCtl(storage_t *strg, msg_t *msg)
 
 static void flashsrv_msgHandler(void *arg, msg_t *msg)
 {
+	printf("flashsrv thread running: pid=%d, tid=%d\n", getpid(), gettid());
+	
 	storage_t *strg;
 	mount_i_msg_t *imnt = (mount_i_msg_t *)msg->i.raw;
 	mount_o_msg_t *omnt = (mount_o_msg_t *)msg->o.raw;
