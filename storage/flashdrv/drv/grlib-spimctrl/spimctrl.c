@@ -385,6 +385,7 @@ static void spimctrl_read(const struct spimctrl *spimctrl, struct xferOp *op)
 			
 		op->rxData[i] = spimctrl_rx(spimctrl->base);
 	}
+	// *(spimctrl->base + flash_stat) |= OPER_DONE;
 
 	spimctrl_exitUserCtrl(spimctrl->base);
 }
