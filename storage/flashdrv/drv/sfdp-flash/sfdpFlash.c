@@ -12,6 +12,10 @@
  * %LICENSE%
  */
 
+
+#define LOG_MODULE "sfdpFlash"
+
+
 #include <errno.h>
 #include <string.h>
 #include <sys/mman.h>
@@ -594,10 +598,56 @@ ssize_t nor_readData(struct spimctrl *spimctrl, addr_t addr, void *data, size_t 
 			return nor_readAhb(spimctrl, addr, data, size);
 		}
 	}
-    else {
-        return nor_readAhb(spimctrl, addr, data, size);
-		//return nor_readCmd(spimctrl, addr, data, size);
-    }
+	else {
+		return nor_readAhb(spimctrl, addr, data, size);
+	}
+}
+
+
+static int nor_writeVolatileConfReg(struct spimctrl *spimctrl, uint8_t value)
+{
+	int res;
+	struct xferOp xfer;
+	uint8_t cmd;
+	uint8_t vcr;
+
+	cmd = FLASH_CMD_RDVCR;
+	xfer.type = xfer_opRead;
+	xfer.cmd = &cmd;
+	xfer.cmdLen = 1;
+	xfer.rxData = &vcr;
+	xfer.dataLen = 1;
+
+	res = spimctrl_xfer(spimctrl, &xfer);
+	if (res < 0) {
+		return res;
+	}
+
+	vcr = (vcr & ~(0xFu << 4)) | ((value & 0xFu) << 4);
+
+	res = nor_writeEnable(spimctrl, write_enable);
+	if (res < 0) {
+		return res;
+	}
+
+	cmd = FLASH_CMD_WRITE_VCONFREG;
+	xfer.type = xfer_opWrite;
+	xfer.cmd = &cmd;
+	xfer.cmdLen = 1;
+	xfer.txData = &vcr;
+	xfer.dataLen = 1;
+
+	res = spimctrl_xfer(spimctrl, &xfer);
+	if (res < 0) {
+		return res;
+	}
+
+	res = nor_waitBusy(spimctrl, 100);
+	if (res < 0) {
+		return res;
+	}
+
+	return 0;
 }
 
 
