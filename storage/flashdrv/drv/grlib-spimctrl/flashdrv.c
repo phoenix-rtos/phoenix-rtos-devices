@@ -27,9 +27,7 @@
 #include <flashdrv/flashsrv.h>
 
 #include "flashdrv.h"
-
 #include "interface.h"
-
 
 #define LIBCACHE_LINECNT 1024
 #define LIBCACHE_POLICY  LIBCACHE_WRITE_THROUGH
@@ -229,7 +227,6 @@ static int flashdrv_mtdErase(storage_t *strg, off_t offs, size_t len)
 
 	if ((offs == 0) && (len == memsize)) {
 		TRACE("erasing entire memory");
-		printf("POPRAW!!! \n");
 		time_t chipErase_timeout = flash_timeout(ctx, eraseChip);
 		res = flash_chipErase(ctx, chipErase_timeout);
 		end = memsize;
@@ -254,7 +251,7 @@ static int flashdrv_mtdErase(storage_t *strg, off_t offs, size_t len)
 	#if (USE_CACHE)
 		res = cache_invalidate(ctx->cache, offs, end);
 	#endif /* USE_CACHE */
-	
+
 	mutexUnlock(ctx->lock);
 
 	return res;
@@ -408,12 +405,102 @@ static storage_t *flashdrv_init(addr_t mctrlBase, addr_t flashBase)
 }
 
 
+static int flashdrv_erase(storage_t *strg, flash_i_devctl_t *devctl)
+{
+	int res;
+	struct _storage_devCtx_t *ctx = strg->dev->ctx;
+
+	switch (devctl->erase.type)
+	{
+		case flashdrv_devctl_eraseSector:
+            TRACE("MtDevCtl: flashdrv_devctl_eraseSector - size: %zu, off: %u",
+                devctl->erase.size, devctl->erase.addr);
+
+			if (!common_isValidAddress(strg->size, devctl->erase.addr, devctl->erase.size)) {
+				LOG_ERROR("Address or erase size exceeds the storage size");
+				return -EINVAL;
+			}
+
+			res = flashdrv_mtdErase(strg, (strg->start + devctl->erase.addr), devctl->erase.size);
+			break;
+
+		case flashdrv_devctl_erasePartition:
+			size_t memsize = flash_size(ctx);		
+			if (strg->size == memsize) {
+				LOG_ERROR("This is the main partition. To erase entire chip, select *flashdrv_devctl_eraseChip*. Operation aborted.");
+				return -EINVAL;
+			}
+			
+            TRACE("MtDevCtl: flashdrv_devctl_erasePartition - part_size: %zu", strg->size);
+
+			res = flashdrv_mtdErase(strg, strg->start, strg->size);
+			break;
+
+		case flashdrv_devctl_eraseChip:
+			LOG_INFO("MtDevCtl: erasing entire memory");
+
+			time_t chipErase_timeout = flash_timeout(ctx, eraseChip);
+			mutexLock(strg->dev->ctx->lock);
+			res = flash_chipErase(ctx, chipErase_timeout);
+			mutexUnlock(strg->dev->ctx->lock);
+			break;
+	
+		default:
+			res = -EINVAL;
+			LOG_ERROR("No such erase type. ");
+			break;
+	}
+
+	return res;
+}
+
+
+static int flashdrv_selSPIMode(storage_t *strg, flash_i_devctl_t *devctl)
+{
+	int res;
+
+	mutexLock(strg->dev->ctx->lock);
+	struct _storage_devCtx_t *ctx = strg->dev->ctx;
+	res = flash_selSpiMode(ctx, devctl->spi.mode);
+	mutexUnlock(strg->dev->ctx->lock);
+
+	return res;
+}
+
+
+static int flashdrv_rawCtl(storage_t *strg, flash_i_devctl_t *devctl)
+{
+	if ((strg == NULL) || (strg->dev == NULL) || (strg->dev->ctx == NULL)) {
+		return -EINVAL;
+	}
+
+	int res;
+    switch (devctl->type)
+    {
+        case flashdrv_devctl_Erase:
+			res = flashdrv_erase(strg, devctl);
+            break;
+
+		case flashdrv_devctl_SPIMode:
+			res = flashdrv_selSPIMode(strg, devctl);
+			break;
+
+        default:
+            res = -EINVAL;
+            break;
+    }
+
+	return res;
+}
+
+
 void __attribute__((constructor)) spimctrl_register(void)
 {
 	static const struct flash_driver spimctrl = {
 		.name = "spimctrl",
 		.init = flashdrv_init,
 		.destroy = flashdrv_destroy,
+		.devCtl = flashdrv_rawCtl,
 	};
 
 	flashsrv_register(&spimctrl);
