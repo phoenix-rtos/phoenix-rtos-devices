@@ -504,8 +504,6 @@ int nor_pageProgram(struct spimctrl *spimctrl, addr_t addr, const void *src, siz
 	uint8_t cmd[5];
 	int res = 0;
 
-	uint8_t status = 0;
-
 	if ((!spimctrl->extendedAddress)) {
 
 		cmd[0] = common.pageProgram;
