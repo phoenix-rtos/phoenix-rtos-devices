@@ -22,7 +22,7 @@ else ifeq ($(TARGET_SUBFAMILY),stm32n6)
   DEP_LIBS += libstm32-xpdma libstm32-xspi
 else ifeq ($(TARGET_SUBFAMILY),stm32u3)
   LOCAL_CFLAGS += -DMULTIDRV_STACKSZ=2048
-  LOCAL_SRCS += adc_n6.c
+  LOCAL_SRCS += adc_n6.c flash.c
   DEP_LIBS += libstm32-xpdma
 endif
 
