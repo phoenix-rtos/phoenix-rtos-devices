@@ -4,7 +4,8 @@
  * STM32L4/STM32U3 internal flash driver
  *
  * Copyright 2017, 2018, 2022 Phoenix Systems
- * Author: Aleksander Kaminski, Jakub Sejdak, Tomasz Korniluk, Pawel Juszczyk
+ * Copyright 2026 Apator Metrix
+ * Author: Aleksander Kaminski, Jakub Sejdak, Tomasz Korniluk, Pawel Juszczyk, Mateusz Karcz
  *
  * This file is part of Phoenix-RTOS.
  *
@@ -111,6 +112,35 @@ static inline void _flash_clearFlags(void)
 #endif
 	dataBarier();
 	flash_common.operr = 0;
+}
+
+
+static inline int _program_setMode(unsigned int enter)
+{
+#if defined(__CPU_STM32U3)
+	platformctl_t pctl = {
+		.action = pctl_set,
+		.type = pctl_flashProgram,
+		.flashProgram = {
+			.enter = enter, .icacheAware = 1 }
+	};
+
+	return platformctl(&pctl);
+#else
+	return EOK;
+#endif
+}
+
+
+static inline int _program_begin(void)
+{
+	return _program_setMode(1);
+}
+
+
+static inline void _program_end(void)
+{
+	(void)_program_setMode(0);
 }
 
 
@@ -284,6 +314,10 @@ size_t flash_writeData(uint32_t offset, const char *buff, size_t size)
 		return 0;
 
 	mutexLock(flash_common.lock);
+	if (0 > _program_begin()) {
+		mutexUnlock(flash_common.lock);
+		return 0;
+	}
 	_program_unlock();
 	_flash_clearFlags();
 
@@ -306,6 +340,7 @@ size_t flash_writeData(uint32_t offset, const char *buff, size_t size)
 	}
 
 	_program_lock();
+	_program_end();
 	mutexUnlock(flash_common.lock);
 
 	return size - towrite;
@@ -322,6 +357,11 @@ ssize_t flash_writeOtp(uint32_t offset, const char *buff, size_t size)
 	}
 
 	mutexLock(flash_common.lock);
+	ret = _program_begin();
+	if (0 > ret) {
+		mutexUnlock(flash_common.lock);
+		return ret;
+	}
 	_program_unlock();
 	_flash_clearFlags();
 
@@ -331,6 +371,7 @@ ssize_t flash_writeOtp(uint32_t offset, const char *buff, size_t size)
 	}
 
 	_program_lock();
+	_program_end();
 	mutexUnlock(flash_common.lock);
 
 	return ret;
@@ -365,6 +406,11 @@ ssize_t flash_writeRaw(uint32_t offset, const char *buff, size_t size)
 		return 0;
 
 	mutexLock(flash_common.lock);
+	ret = _program_begin();
+	if (0 > ret) {
+		mutexUnlock(flash_common.lock);
+		return ret;
+	}
 	_program_unlock();
 
 	ret = _flash_wait();
@@ -374,6 +420,7 @@ ssize_t flash_writeRaw(uint32_t offset, const char *buff, size_t size)
 	}
 
 	_program_lock();
+	_program_end();
 	mutexUnlock(flash_common.lock);
 
 	return ret;
@@ -388,6 +435,11 @@ ssize_t flash_erasePage(uint32_t offset)
 		return 0;
 
 	mutexLock(flash_common.lock);
+	ret = _program_begin();
+	if (0 > ret) {
+		mutexUnlock(flash_common.lock);
+		return ret;
+	}
 	_program_unlock();
 
 	ret = _flash_wait();
@@ -397,6 +449,7 @@ ssize_t flash_erasePage(uint32_t offset)
 	}
 
 	_program_lock();
+	_program_end();
 	mutexUnlock(flash_common.lock);
 
 	return ret;
