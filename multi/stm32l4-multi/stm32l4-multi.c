@@ -39,7 +39,7 @@
 #include "uart.h"
 #include "rng.h"
 
-#if defined(__CPU_STM32L4X6)
+#if defined(__CPU_STM32L4X6) || defined(__CPU_STM32U3)
 #include "flash.h"
 #elif defined(__CPU_STM32N6)
 #include "dmamgr.h"
