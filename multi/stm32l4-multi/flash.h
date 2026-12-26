@@ -21,25 +21,45 @@
 
 #define STM32MULTI_HANDLE_FLASH 1
 
+#if defined(__CPU_STM32U3)
+#define FLASH_PAGE_SIZE 4096
+#else
 #define FLASH_PAGE_SIZE 2048
+#endif
+
+#if !defined(__CPU_STM32U3)  // not used by STM32U3 Flash driver
 #define FLASH_OB_1_ADDR 0x1fff7800
 #define FLASH_OB_2_ADDR 0x1ffff800
 #define FLASH_OB_SIZE   16
+#endif
+
+#ifndef FLASH_PROGRAM_1_ADDR
+#define FLASH_PROGRAM_1_ADDR 0x08000000
+#endif
+
+#ifndef FLASH_PROGRAM_BANK_SIZE
+#if defined(__CPU_STM32U3)
+#define FLASH_PROGRAM_BANK_SIZE (1024 * 1024)
+#else
+#define FLASH_PROGRAM_BANK_SIZE (512 * 1024)
+#endif
+#endif
 
 #ifndef FLASH_PROGRAM_1_ADDR
 #define FLASH_PROGRAM_1_ADDR 0x08000000
 #endif
 
 #ifndef FLASH_PROGRAM_2_ADDR
-#define FLASH_PROGRAM_2_ADDR 0x08080000
+#define FLASH_PROGRAM_2_ADDR (FLASH_PROGRAM_1_ADDR + FLASH_PROGRAM_BANK_SIZE)
 #endif
 
-#ifndef FLASH_PROGRAM_BANK_SIZE
-#define FLASH_PROGRAM_BANK_SIZE (512 * 1024)
-#endif
-
+#if defined(__CPU_STM32U3)
+#define OTP_ADDR 0x0bfa0000
+#define OTP_SIZE (128 * 4)
+#else
 #define OTP_ADDR 0x1fff7000
 #define OTP_SIZE (128 * 8)
+#endif
 
 static inline uint32_t getPC(void)
 {

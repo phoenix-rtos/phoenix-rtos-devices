@@ -15,7 +15,8 @@
 #ifndef _STM32U3_BASE_H_
 #define _STM32U3_BASE_H_
 
-#define EXTI_BASE ((void *)0x50032000U)
+#define EXTI_BASE  ((void *)0x50032000U)
+#define FLASH_BASE ((void *)0x50022000U)
 
 #define USART1_BASE ((void *)0x50013800U)
 #define USART2_BASE ((void *)0x50004400U)
