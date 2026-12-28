@@ -62,4 +62,5 @@ Call `pcie_msiEnable(dev, handler, arg)`. The handler runs in the PCIe irq threa
 # Notes
 1. This driver depends on `liblog` from `phoenix-rtos-corelibs`. Logs are written to `pcie_root.log`.
 2. Many PCIe features are not implemented, but `pcie_findCap` / `pcie_findExtCap` and the config space accessors give access to everything else.
-3. Every bridge forwards the whole prefetchable window - correct for a linear topology only.
+3. Every bridge forwards the whole memory windows - correct for a linear topology only.
+4. Window addresses are PCIe addresses equal to CPU addresses (no translation offset). A memory BAR goes to the 64-bit prefetchable window if it is 64-bit and the window exists, else (prefetchable) to the 32-bit prefetchable window or a 64-bit prefetchable window below 4 GiB, else to the 32-bit window, so a target with a single 32-bit window assigns every memory BAR.

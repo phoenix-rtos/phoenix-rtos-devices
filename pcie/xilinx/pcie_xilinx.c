@@ -5,6 +5,7 @@
  *
  * Copyright 2025-2026 Phoenix Systems
  * Author: Mikolaj Matalowski
+ * Assisted-by: claude-opus-5.5
  *
  * %LICENSE%
  */
@@ -82,7 +83,17 @@ static void pcie_xilinxLogInfo(pcie_ctx_t *ctx)
 
 static void pcie_xilinxSetup(pcie_ctx_t *ctx)
 {
-	const uint64_t win = ctx->rc->win[pcie_win_mem64p].base;
+	uint64_t win = ~0ull;
+
+	/*
+	 * Identity AXI -> PCIe translation: the AXI BAR starts at the lowest window
+	 * of the table (the windows share the bridge's AXI BAR address range)
+	 */
+	for (int i = 0; i < pcie_win_count; i++) {
+		if ((ctx->rc->win[i].limit > ctx->rc->win[i].base) && (ctx->rc->win[i].base < win)) {
+			win = ctx->rc->win[i].base;
+		}
+	}
 
 	/* Disable and clear interrupts */
 	pcie_regWrite(ctx->ecam, PCIE_RC_INT_MASK, 0u);
@@ -95,7 +106,7 @@ static void pcie_xilinxSetup(pcie_ctx_t *ctx)
 	/* Root port stays disabled until enumeration is complete */
 	pcie_regWrite(ctx->ecam, PCIE_RC_RP_STATUS_CTRL, 0u);
 
-	/* AXI -> PCIe address translation: identity for the BAR window */
+	/* AXI -> PCIe address translation */
 	for (int i = 0; i < PCIE_RC_AXIBAR_COUNT; i++) {
 		pcie_regWrite(ctx->ecam, PCIE_RC_AXIBAR2PCIE_U(i), (uint32_t)(win >> 32));
 		pcie_regWrite(ctx->ecam, PCIE_RC_AXIBAR2PCIE_L(i), (uint32_t)win);

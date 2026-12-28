@@ -5,6 +5,7 @@
  *
  * Copyright 2025-2026 Phoenix Systems
  * Author: Mikolaj Matalowski
+ * Assisted-by: claude-opus-5.5
  *
  * %LICENSE%
  */
@@ -26,6 +27,34 @@ static int pcie_scanBus(pcie_ctx_t *ctx, pcie_dev_t *parent, uint8_t bus, int de
 
 
 /* ---- BAR window allocator ---- */
+
+static bool pcie_winValid(const pcie_ctx_t *ctx, pcie_win_t win)
+{
+	return ctx->rc->win[win].limit > ctx->rc->win[win].base;
+}
+
+
+/*
+ * Window for a memory BAR. A prefetchable BAR may be placed in a non-prefetchable
+ * window (PCIe allows it), and a 64-bit BAR may take an address below 4 GiB, so a
+ * target with a single 32-bit window can still assign every memory BAR.
+ */
+static pcie_win_t pcie_winSelect(const pcie_ctx_t *ctx, bool is64, bool pref)
+{
+	if (is64 && pcie_winValid(ctx, pcie_win_mem64p)) {
+		return pcie_win_mem64p;
+	}
+	if (pref) {
+		if (pcie_winValid(ctx, pcie_win_mem32p)) {
+			return pcie_win_mem32p;
+		}
+		if (pcie_winValid(ctx, pcie_win_mem64p) && (ctx->rc->win[pcie_win_mem64p].limit <= (1ull << 32))) {
+			return pcie_win_mem64p;
+		}
+	}
+	return pcie_win_mem32;
+}
+
 
 static int pcie_winAlloc(pcie_ctx_t *ctx, pcie_win_t win, uint64_t size, uint64_t *addr)
 {
@@ -161,12 +190,11 @@ static void pcie_allocBars(pcie_ctx_t *ctx, pcie_dev_t *d)
 				flags |= PCIE_BAR_MEM64;
 				pcie_cfgWrite32(d, off + 4, ~0u);
 				mask = ((uint64_t)pcie_cfgRead32(d, off + 4) << 32) | (lo & PCIE_BAR_MEM_MASK);
-				win = pcie_win_mem64p;
 			}
 			else {
 				mask = (~0ull << 32) | (lo & PCIE_BAR_MEM_MASK);
-				win = ((flags & PCIE_BAR_PREFETCH) != 0u) ? pcie_win_mem32p : pcie_win_mem32;
 			}
+			win = pcie_winSelect(ctx, is64, (flags & PCIE_BAR_PREFETCH) != 0u);
 		}
 
 		size = ~mask + 1u;
@@ -242,12 +270,20 @@ static void pcie_bridgeWindows(pcie_dev_t *d)
 		pcie_cfgWrite32(d, PCIE_CFG_MEM_BASE, 0x0000fff0u);
 	}
 
-	/* Prefetchable 64-bit window (all prefetchable and 64-bit BARs are allocated there) */
-	pcie_cfgWrite32(d, PCIE_CFG_PREF_MEM_BASE,
-			((uint32_t)(prefBase >> 16) & 0xfff0u) |
-					((uint32_t)(prefLimit - 1u) & 0xfff00000u));
-	pcie_cfgWrite32(d, PCIE_CFG_PREF_BASE_UPPER, (uint32_t)(prefBase >> 32));
-	pcie_cfgWrite32(d, PCIE_CFG_PREF_LIMIT_UPPER, (uint32_t)((prefLimit - 1u) >> 32));
+	/* Prefetchable 64-bit window (prefetchable and 64-bit BARs go there when it exists) */
+	if (prefLimit > prefBase) {
+		pcie_cfgWrite32(d, PCIE_CFG_PREF_MEM_BASE,
+				((uint32_t)(prefBase >> 16) & 0xfff0u) |
+						((uint32_t)(prefLimit - 1u) & 0xfff00000u));
+		pcie_cfgWrite32(d, PCIE_CFG_PREF_BASE_UPPER, (uint32_t)(prefBase >> 32));
+		pcie_cfgWrite32(d, PCIE_CFG_PREF_LIMIT_UPPER, (uint32_t)((prefLimit - 1u) >> 32));
+	}
+	else {
+		/* base > limit - window disabled */
+		pcie_cfgWrite32(d, PCIE_CFG_PREF_MEM_BASE, 0x0000fff0u);
+		pcie_cfgWrite32(d, PCIE_CFG_PREF_BASE_UPPER, 0u);
+		pcie_cfgWrite32(d, PCIE_CFG_PREF_LIMIT_UPPER, 0u);
+	}
 }
 
 
