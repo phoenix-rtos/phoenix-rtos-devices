@@ -91,12 +91,12 @@ static void pcie_setMps(pcie_dev_t *d)
 	/*
 	 * All devices on the fabric (RC included) have to use the same MPS, which
 	 * should be the minimum supported by all of them. For now use 128 B for
-	 * everyone and allow 4096 B read requests.
+	 * everyone and allow 4096 B read requests (encoding 5, 6 and 7 are reserved).
 	 */
 	ctl = pcie_cfgRead16(d, d->pcieCap + PCIE_EXP_DEVCTL);
 	ctl |= PCIE_EXP_DEVCTL_URRE;
-	ctl &= ~PCIE_EXP_DEVCTL_PAYLOAD;
-	ctl |= PCIE_EXP_DEVCTL_READRQ;
+	ctl &= ~(PCIE_EXP_DEVCTL_PAYLOAD | PCIE_EXP_DEVCTL_READRQ);
+	ctl |= PCIE_EXP_DEVCTL_READRQ_4096;
 	pcie_cfgWrite16(d, d->pcieCap + PCIE_EXP_DEVCTL, ctl);
 
 	pcie_log("pcie: %02x:%02x.%u devctl 0x%04x (wanted 0x%04x)\n", d->bus, d->dev, d->func,

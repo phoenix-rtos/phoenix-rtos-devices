@@ -5,6 +5,7 @@
  *
  * Copyright 2025-2026 Phoenix Systems
  * Author: Dariusz Sabala, Mikolaj Matalowski
+ * Assisted-by: claude-opus-5.5
  *
  * %LICENSE%
  */
@@ -72,10 +73,11 @@ pcie_linkStatus_t pcie_linkStatus(void *rc)
 
 	ret.raw = reg;
 
+	/* Bit 0: 5 GT/s, bit 12: 8 GT/s (bits 10:9 are the lane reversal mode) */
 	if ((reg & (1u << 12)) != 0u) {
 		ret.rate = 3;
 	}
-	else if ((reg & (1u << 10)) != 0u) {
+	else if ((reg & (1u << 0)) != 0u) {
 		ret.rate = 2;
 	}
 	else {

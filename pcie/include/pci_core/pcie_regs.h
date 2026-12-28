@@ -5,6 +5,7 @@
  *
  * Copyright 2025-2026 Phoenix Systems
  * Author: Mikolaj Matalowski
+ * Assisted-by: claude-opus-5.5
  *
  * %LICENSE%
  */
@@ -87,6 +88,7 @@
 #define PCIE_EXP_DEVCTL_PAYLOAD       (0x7u << PCIE_EXP_DEVCTL_PAYLOAD_SHIFT)
 #define PCIE_EXP_DEVCTL_READRQ_SHIFT  12
 #define PCIE_EXP_DEVCTL_READRQ        (0x7u << PCIE_EXP_DEVCTL_READRQ_SHIFT)
+#define PCIE_EXP_DEVCTL_READRQ_4096   (0x5u << PCIE_EXP_DEVCTL_READRQ_SHIFT)
 
 /* MSI capability */
 #define PCIE_MSI_CTRL           0x00 /* dword: cap id | next << 8 | message control << 16 */
