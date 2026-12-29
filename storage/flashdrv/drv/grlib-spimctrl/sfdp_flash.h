@@ -19,6 +19,12 @@
 #include "spimctrl.h"
 
 
+int nor_eraseDie(const struct _storage_devCtx_t *ctx, time_t timeout, uint8_t selDie);
+
+
+int nor_eraseChip(const struct _storage_devCtx_t *ctx, time_t timeout);
+
+
 int nor_eraseSubSector(const struct _storage_devCtx_t *ctx, addr_t addr, time_t timeout);
 
 

@@ -58,6 +58,122 @@ static const struct nor_meta norMeta[] = {
 
 static struct nor_info sfdpInfo;
 
+
+int nor_eraseDie(const struct _storage_devCtx_t *ctx, time_t timeout, uint8_t selDie)
+{
+	int res;
+	uint8_t cmd[5];
+	struct xferOp xfer;
+
+	size_t flashSize = (ctx->flash_data.sfdp->totalSz) * 2;
+
+	addr_t addr = 0x00000000u;
+	addr_t addr0 = 0x00000000u;
+	addr_t addr1 = flashSize / 2;
+
+	if (ctx->flash_data.sfdp->stacked == 1) {
+		return -EINVAL;
+	}
+
+	if (selDie == 0) {
+		LOG_INFO("Erasing first die \n");
+		addr = addr0;
+	}
+	else if (selDie == 1) {
+		LOG_INFO("Erasing second die \n");
+		addr = addr1;
+	}
+
+	if ((!ctx->spimctrl->extendedAddress)) {
+		cmd[0] = FLASH_CMD_DE;
+		cmd[1] = (addr >> 16) & 0xff;
+		cmd[2] = (addr >> 8) & 0xff;
+		cmd[3] = addr & 0xff;
+
+		res = flash_validateEar(ctx, ctx->spimctrl, addr);
+		if (res < 0) {
+			return res;
+		}
+
+		xfer.cmd = cmd;
+		xfer.cmdLen = 4;
+	}
+	else {
+		cmd[0] = FLASH_CMD_DE;
+		cmd[1] = (addr >> 24) & 0xff;
+		cmd[2] = (addr >> 16) & 0xff;
+		cmd[3] = (addr >> 8) & 0xff;
+		cmd[4] = addr & 0xff;
+
+		xfer.cmd = cmd;
+		xfer.cmdLen = 5;
+	}
+
+	res = flash_writeEnable(ctx->spimctrl, write_enable);
+	if (res < 0) {
+		return res;
+	}
+
+	xfer.type = xfer_opWrite;
+	xfer.txData = NULL;
+	xfer.dataLen = 0;
+
+	res = spimctrl_xfer(ctx->spimctrl, &xfer);
+	if (res < 0) {
+		return res;
+	}
+
+	return flash_waitBusy(ctx->spimctrl, timeout);
+}
+
+
+int nor_eraseChip(const struct _storage_devCtx_t *ctx, time_t timeout)
+{
+	int res = -ENODEV;
+	struct xferOp xfer;
+
+	if (ctx->flash_data.sfdp->stacked == 1) {
+		const uint8_t cmd = FLASH_CMD_CE;
+		LOG_INFO("Erasing single chip device \n");
+
+		res = flash_writeEnable(ctx->spimctrl, write_enable);
+		if (res < 0) {
+			return res;
+		}
+
+		xfer.type = xfer_opWrite;
+		xfer.cmd = &cmd;
+		xfer.cmdLen = 1;
+		xfer.txData = NULL;
+		xfer.dataLen = 0;
+
+		res = spimctrl_xfer(ctx->spimctrl, &xfer);
+		if (res < 0) {
+			return res;
+		}
+
+		res = flash_waitBusy(ctx->spimctrl, timeout);
+		if (res < 0) {
+			return res;
+		}
+	}
+	else if (ctx->flash_data.sfdp->stacked == 2){
+		LOG_INFO("Erasing stacked device \n");
+		res = nor_eraseDie(ctx, timeout, 0);
+		if (res < 0) {
+			return res;
+		}
+
+		res = nor_eraseDie(ctx, timeout, 1);
+		if (res < 0) {
+			return res;
+		}
+	}
+
+	return res;
+}
+
+
 int nor_eraseSubSector(const struct _storage_devCtx_t *ctx, addr_t addr, time_t timeout)
 {
 	int res;
