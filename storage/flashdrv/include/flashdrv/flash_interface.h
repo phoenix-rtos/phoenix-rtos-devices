@@ -20,7 +20,8 @@
 
 struct flash_driver {
 	const char *name;
-	storage_t *(*init)(addr_t mctrlBase, addr_t flashBase);
+	storage_t *(*init)(addr_t mctrlBase, addr_t flashBase, int extendedAddr);
+
 	void (*destroy)(storage_t *strg);
 };
 

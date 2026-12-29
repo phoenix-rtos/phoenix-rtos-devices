@@ -265,7 +265,7 @@ static void flashdrv_destroy(storage_t *strg)
 }
 
 
-static storage_t *flashdrv_init(addr_t mctrlBase, addr_t flashBase)
+static storage_t *flashdrv_init(addr_t mctrlBase, addr_t flashBase, int extendedAddr)
 {
 	struct _storage_devCtx_t *ctx = calloc(1, sizeof(struct _storage_devCtx_t));
 	if (ctx == NULL) {
@@ -279,7 +279,7 @@ static storage_t *flashdrv_init(addr_t mctrlBase, addr_t flashBase)
 		return NULL;
 	}
 
-	if (spimctrl_init(ctx->spimctrl, mctrlBase) < 0) {
+	if (spimctrl_init(ctx->spimctrl, mctrlBase, extendedAddr) < 0) {
 		free(ctx->spimctrl);
 		free(ctx);
 		return NULL;

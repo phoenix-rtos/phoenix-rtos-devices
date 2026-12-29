@@ -49,6 +49,7 @@ struct flashsrv_opts {
 	const struct flash_driver *driver;
 	addr_t mctrlBase;
 	addr_t flashBase;
+	int extendedAddr;
 	struct {
 		char *partname;
 		char *fs;
@@ -254,6 +255,7 @@ static void flashsrv_help(const char *prog)
 	printf("\t-h           - print this message\n");
 	printf("\t-c <addr>    - use <addr> as memory controller base address (required)\n");
 	printf("\t-m <addr>    - use <addr> as flash memory base address (required)\n");
+	printf("\t-3           - use 3-byte addressing mode (default: 4-byte)\n");
 	printf("\t-d <driver>  - use <driver> for flash memory (required)\n");
 	printf("\t               available drivers: \n");
 	printf("\t               ");
@@ -267,7 +269,7 @@ static void flashsrv_help(const char *prog)
 static int flashsrv_parseInitArgs(int argc, char **argv, struct flashsrv_opts *opts)
 {
 	for (;;) {
-		int c = getopt(argc, argv, "r:d:c:m:h");
+		int c = getopt(argc, argv, "r:d:c:m:3h");
 		if (c == -1) {
 			return 0;
 		}
@@ -320,6 +322,10 @@ static int flashsrv_parseInitArgs(int argc, char **argv, struct flashsrv_opts *o
 					LOG_ERROR("Invalid argument: %s", optarg);
 					return -1;
 				}
+				break;
+
+			case '3':
+				opts->extendedAddr = 0;
 				break;
 
 			default:
@@ -466,7 +472,7 @@ static int flashsrv_partsInit(storage_t *strg)
 
 static storage_t *flashsrv_init(struct flashsrv_opts *opts)
 {
-	storage_t *strg = opts->driver->init(opts->mctrlBase, opts->flashBase);
+	storage_t *strg = opts->driver->init(opts->mctrlBase, opts->flashBase, opts->extendedAddr);
 	if (strg == NULL) {
 		LOG_ERROR("failed initialize storage interface");
 		return NULL;
@@ -533,6 +539,7 @@ int main(int argc, char **argv)
 		.driver = NULL,
 		.mctrlBase = (addr_t)-1,
 		.flashBase = (addr_t)-1,
+		.extendedAddr = 1,
 		.root = { 0 }
 	};
 

@@ -63,6 +63,41 @@ static const struct nor_meta norMeta[] = {
 static struct nor_info sfdpInfo;
 
 
+static int nor_selectAddressMode(struct spimctrl *spimctrl)
+{
+	int res;
+	uint8_t cmd = 0;
+	struct xferOp xfer;
+
+	xfer.type = xfer_opWrite;
+	xfer.cmdLen = 1;
+	xfer.txData = NULL;
+	xfer.rxData = NULL;
+	xfer.dataLen = 0;
+
+	if ((!spimctrl->extendedAddress)) {
+		cmd = FLASH_CMD_EXIT_4B;
+		xfer.cmd = &cmd;
+
+		res = spimctrl_xfer(spimctrl, &xfer);
+		if (res < 0) {
+			return res;
+		}
+	}
+	else {
+		cmd = FLASH_CMD_ENTER_4B;
+		xfer.cmd = &cmd;
+
+		res = spimctrl_xfer(spimctrl, &xfer);
+		if (res < 0) {
+			return res;
+		}
+	}
+	
+	return 0;
+}
+
+
 int nor_eraseDie(const struct _storage_devCtx_t *ctx, time_t timeout, uint8_t selDie)
 {
 	int res;
@@ -870,17 +905,17 @@ int nor_flash_init(struct _storage_devCtx_t *ctx, addr_t flashBase)
 		return -ENOMEM;
 	}
 
-	res = nor_selectAddressMode(ctx->spimctrl);
-	if (res != 0) {
-		return res;
-	}
+	setReadWriteOps(ctx, BSPI_MODE);
 
 	res = nor_selSPIMode(ctx, BSPI_MODE);
 	if (res != 0) {
 		return res;
 	}
 
-	setReadWriteOps(ctx, BSPI_MODE);
+	res = nor_selectAddressMode(ctx->spimctrl);
+	if (res != 0) {
+		return res;
+	}
 
 	res = nor_setOutputDriverStrength(ctx->spimctrl, LOW_IMPED);
 	if (res != 0) {

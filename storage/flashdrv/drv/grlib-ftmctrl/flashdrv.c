@@ -267,8 +267,9 @@ static void flashdrv_destroy(storage_t *strg)
 }
 
 
-static storage_t *flashdrv_init(addr_t mctrlBase, addr_t flashBase)
+static storage_t *flashdrv_init(addr_t mctrlBase, addr_t flashBase, int extendedAddr)
 {
+	(void)extendedAddr;
 	struct _storage_devCtx_t *ctx = malloc(sizeof(struct _storage_devCtx_t));
 	if (ctx == NULL) {
 		return NULL;
