@@ -21,7 +21,7 @@
 #include <sys/threads.h>
 #include <sys/platform.h>
 
-#include <grspwrtr-srv.h>
+#include "grspwrtr-srv.h"
 #include <libgrspwrtr.h>
 
 

@@ -9,6 +9,6 @@
 NAME := grspwrtr
 LOCAL_HEADERS := grspwrtr-srv.h
 LOCAL_SRCS := grspwrtr-srv.c
-LIBS := libgrspwrtr
+DEP_LIBS := libgrspwrtr
 
 include $(binary.mk)

@@ -28,7 +28,7 @@
 #include <phoenix/arch/sparcv8leon/sparcv8leon.h>
 #endif
 
-#include <libgrspwrtr.h>
+#include "libgrspwrtr.h"
 
 
 /* clang-format off */
