@@ -19,6 +19,14 @@
 #include "spimctrl.h"
 
 
+typedef enum {
+	HIGH_IMPED,   /* 90 ohms */
+	MEDIUM_IMPED, /* 45 ohms */
+	LOW_IMPED,    /* 30 ohms (default) */
+	MAX_IMPED
+} OutputDriverStrength_t;
+
+
 int nor_eraseDie(const struct _storage_devCtx_t *ctx, time_t timeout, uint8_t selDie);
 
 

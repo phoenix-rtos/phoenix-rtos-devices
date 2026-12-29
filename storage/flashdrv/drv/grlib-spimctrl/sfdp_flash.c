@@ -272,6 +272,61 @@ int nor_eraseSector(const struct _storage_devCtx_t *ctx, addr_t addr, time_t tim
 }
 
 
+
+
+static int nor_setOutputDriverStrength(struct spimctrl *spimctrl, OutputDriverStrength_t impedance)
+{
+	int res;
+	struct xferOp xfer;
+	uint8_t cmd;
+	uint8_t evcr;
+
+	res = nor_readEVCR(spimctrl, &evcr);
+	if (res < 0) {
+		return res;
+	}
+
+	evcr &= ~0x07u;
+
+	switch (impedance) {
+		case HIGH_IMPED:
+			evcr |= 0x04u;
+			break;
+
+		case MEDIUM_IMPED:
+			evcr |= 0x06u;
+			break;
+
+		case LOW_IMPED:
+			evcr |= 0x07u;
+			break;
+
+		default:
+			return -EINVAL;
+	}
+
+	res = flash_writeEnable(spimctrl, write_enable);
+	if (res < 0) {
+		return res;
+	}
+
+	memset(&xfer, 0, sizeof(xfer));
+	cmd = FLASH_CMD_WRITE_EVCR; /* 0x61 */
+	xfer.type = xfer_opWrite;
+	xfer.cmd = &cmd;
+	xfer.cmdLen = 1;
+	xfer.txData = &evcr;
+	xfer.dataLen = 1;
+
+	res = spimctrl_xfer(spimctrl, &xfer);
+	if (res < 0) {
+		return res;
+	}
+
+	return 0;
+}
+
+
 static int nor_probe(struct _storage_devCtx_t *ctx)
 {
 	int res;
@@ -368,6 +423,11 @@ int nor_flash_init(struct _storage_devCtx_t *ctx, addr_t flashBase)
 	}
 
 	res = nor_selectAddressMode(ctx->spimctrl);
+	if (res != 0) {
+		return res;
+	}
+
+	res = nor_setOutputDriverStrength(ctx->spimctrl, LOW_IMPED);
 	if (res != 0) {
 		return res;
 	}
