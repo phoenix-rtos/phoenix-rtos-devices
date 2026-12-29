@@ -6,9 +6,7 @@
  * Copyright 2025 Phoenix Systems
  * Author: Lukasz Leczkowski
  *
- * This file is part of Phoenix-RTOS.
- *
- * %LICENSE%
+ * SPDX-License-Identifier: BSD-3-Clause
  */
 
 
@@ -27,11 +25,22 @@ struct cache_devCtx_s {
 };
 
 
+struct nor_common {
+	void *base;
+
+	uint8_t readCmd;
+	uint8_t pageProgram;
+	uint8_t readEar;
+	uint8_t writeEar;
+};
+
+
 struct _storage_devCtx_t {
 	cfi_info_t cfi;
 	const struct flash_dev *dev;
 
 	struct spimctrl *spimctrl;
+	struct nor_common common;
 
 	handle_t lock;
 	size_t sectorsz;
@@ -41,4 +50,4 @@ struct _storage_devCtx_t {
 };
 
 
-#endif
+#endif /* _SPIMCTRL_FLASHDRV_H_ */
