@@ -1,0 +1,246 @@
+/*
+ * Phoenix-RTOS
+ *
+ * Flash driver for flash devices utilizing SFDP (Serial Flash Discoverable Parameters) table,
+ * according to JEDEC Standard JESD216
+ *
+ * Copyright 2026 Phoenix Systems
+ * Author: Lukasz Leczkowski, Amelia Waszkowska
+ *
+ * SPDX-License-Identifier: BSD-3-Clause
+ */
+
+
+#define LOG_MODULE "sfdpFlash"
+
+
+#include <errno.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <sys/time.h>
+#include <unistd.h>
+#include <board_config.h>
+
+#include <flashdrv/flash-cmds/generic_cmds.h>
+#include <flashdrv/flash-cmds/sfdp_cmds.h>
+#include <flashdrv/flash-cmds/MT25Q_cmds.h>
+
+#include "flashdrv.h"
+#include "generic_nor.h"
+#include "sfdp_flash.h"
+
+
+/* clang-format off */
+#if defined(SPIM_LITTLE_ENDIAN) && (SPIM_LITTLE_ENDIAN != 0)
+	#define FLASH_ID(vid, pid) ((((pid) & 0xffu) << 16) | ((pid) & 0xff00u) | ((vid) & 0xffu)) /* if little endian */
+#else
+	#define FLASH_ID(vid, pid) ((((vid) & 0xffu) << 16) | ((pid) & 0xff00u) | ((pid) & 0xffu))
+#endif /* SPIM_LITTLE_ENDIAN */
+
+
+enum { write_disable = 0, write_enable };
+
+
+static const char *nor_vendors[] = {
+	"\xef" " Winbond",
+	"\x20" " Micron",
+	"\x9d" " ISSI",
+	"\xc2" " Macronix",
+	NULL
+};
+/* clang-format on */
+
+
+static const struct nor_info flashInfo[] = {
+	/* Macronix (MXIX) */
+	{ FLASH_ID(0xc2u, 0x2019u), "MX25L25635F", 32 * 1024 * 1024, 0x100, 0x1000, 0x10000, 2, 120, 1000, 150 * 1000, 1 },
+	/* Micron */
+	{ FLASH_ID(0x20u, 0xBB21u), "MT25QU01GB", 64 * 1024 * 1024, 0x100, 0x1000, 0x10000, 2, 400, 1000, 460 * 1000, 2 }
+};
+
+
+int nor_eraseSubSector(const struct _storage_devCtx_t *ctx, addr_t addr, time_t timeout)
+{
+	int res;
+	uint8_t cmd[5];
+	struct xferOp xfer;
+
+	if ((!ctx->spimctrl->extendedAddress)) {
+		cmd[0] = FLASH_CMD_SE;
+		cmd[1] = (addr >> 16) & 0xff;
+		cmd[2] = (addr >> 8) & 0xff;
+		cmd[3] = addr & 0xff;
+
+		res = flash_validateEar(ctx, ctx->spimctrl, addr);
+		if (res < 0) {
+			return res;
+		}
+
+		xfer.cmd = cmd;
+		xfer.cmdLen = 4;
+	}
+	else {
+		cmd[0] = FLASH_CMD_4B_SE;
+		cmd[1] = (addr >> 24) & 0xff;
+		cmd[2] = (addr >> 16) & 0xff;
+		cmd[3] = (addr >> 8) & 0xff;
+		cmd[4] = addr & 0xff;
+
+		xfer.cmd = cmd;
+		xfer.cmdLen = 5;
+	}
+
+	res = flash_writeEnable(ctx->spimctrl, write_enable);
+	if (res < 0) {
+		return res;
+	}
+
+	xfer.type = xfer_opWrite;
+	xfer.txData = NULL;
+	xfer.dataLen = 0;
+
+	res = spimctrl_xfer(ctx->spimctrl, &xfer);
+	if (res < 0) {
+		return res;
+	}
+
+	return flash_waitBusy(ctx->spimctrl, timeout);
+}
+
+
+int nor_eraseSector(const struct _storage_devCtx_t *ctx, addr_t addr, time_t timeout)
+{
+	int res;
+	uint8_t cmd[5];
+	struct xferOp xfer;
+
+	if ((!ctx->spimctrl->extendedAddress)) {
+		cmd[0] = FLASH_CMD_BE;
+		cmd[1] = (addr >> 16) & 0xff;
+		cmd[2] = (addr >> 8) & 0xff;
+		cmd[3] = addr & 0xff;
+
+		res = flash_validateEar(ctx, ctx->spimctrl, addr);
+		if (res < 0) {
+			return res;
+		}
+
+		xfer.cmd = cmd;
+		xfer.cmdLen = 4;
+	}
+	else {
+		cmd[0] = FLASH_CMD_4B_BE;
+		cmd[1] = (addr >> 24) & 0xff;
+		cmd[2] = (addr >> 16) & 0xff;
+		cmd[3] = (addr >> 8) & 0xff;
+		cmd[4] = addr & 0xff;
+
+		xfer.cmd = cmd;
+		xfer.cmdLen = 5;
+	}
+
+	res = flash_writeEnable(ctx->spimctrl, write_enable);
+	if (res < 0) {
+		return res;
+	}
+
+	xfer.type = xfer_opWrite;
+	xfer.txData = NULL;
+	xfer.dataLen = 0;
+
+	res = spimctrl_xfer(ctx->spimctrl, &xfer);
+	if (res < 0) {
+		return res;
+	}
+
+	return flash_waitBusy(ctx->spimctrl, timeout);
+}
+
+
+static int nor_probe(struct _storage_devCtx_t *ctx)
+{
+	int res;
+	uint32_t jedecId = 0;
+
+	res = flash_readId(ctx->spimctrl, &jedecId);
+	if (res < 0) {
+		return res;
+	}
+
+	if (!(ctx->spimctrl->extendedAddress)) {
+		res = flash_readEAR(ctx, ctx->spimctrl, &ctx->spimctrl->ear);
+		if (res < 0) {
+			return res;
+		}
+	}
+
+	res = -ENXIO;
+	for (size_t i = 0; i < sizeof(flashInfo) / sizeof(flashInfo[0]); ++i) {
+		if ((flashInfo[i].jedecId & 0x00FFFFFFu) == (jedecId & 0x00FFFFFFu)) {
+			ctx->flash_data.sfdp = &flashInfo[i];
+			activeDeviceIdx = i;
+			res = 0;
+			break;
+		}
+	}
+
+	return res;
+}
+
+
+void nor_printInfo(const struct _storage_devCtx_t *ctx)
+{
+	int res;
+	uint32_t jedecId = 0;
+
+	res = flash_readId(ctx->spimctrl, &jedecId);
+	if (res < 0) {
+		return;
+	}
+
+	const char *pVendor = "Unknown";
+	uint8_t vendorId = (uint8_t)(jedecId & 0xffu);
+
+	for (size_t i = 0; nor_vendors[i]; ++i) {
+		if ((uint8_t)nor_vendors[i][0] == vendorId) {
+			pVendor = &nor_vendors[i][2];
+			break;
+		}
+	}
+
+	(void)printf("gr765-flashdrv: detected %s %s (0x%x)\n", pVendor, ctx->flash_data.sfdp->name, ctx->flash_data.sfdp->jedecId);
+}
+
+
+int nor_flash_init(struct _storage_devCtx_t *ctx, addr_t flashBase)
+{
+	int res;
+
+	ctx->common.readEar = FLASH_CMD_RDEAR;
+	ctx->common.writeEar = FLASH_CMD_WREAR;
+
+	res = nor_probe(ctx);
+	if (res != 0) {
+		return res;
+	}
+
+	ctx->common.base = mmap(NULL, ((ctx->flash_data.sfdp->totalSz) * (ctx->flash_data.sfdp->stacked)), PROT_READ | PROT_WRITE, MAP_DEVICE | MAP_PHYSMEM | MAP_ANONYMOUS, -1, flashBase);
+	if (ctx->common.base == MAP_FAILED) {
+		LOG_ERROR("failed to map flash");
+		return -ENOMEM;
+	}
+
+	res = nor_selectAddressMode(ctx->spimctrl);
+	if (res != 0) {
+		return res;
+	}
+
+	return 0;
+}
+
+
+void nor_destroy(struct _storage_devCtx_t *ctx)
+{
+	spimctrl_destroy(ctx->spimctrl);
+	(void)munmap(ctx->common.base, ((ctx->flash_data.sfdp->totalSz) * (ctx->flash_data.sfdp->stacked)));
+}
