@@ -213,7 +213,7 @@ struct {
 	handle_t intbch, intdma, intgpmi;
 	unsigned rawmetasz; /* user metadata + ECC16 metadata bytes */
 
-	int result, bch_status, bch_done;
+	volatile int result, bch_status, bch_done; /* written by the interrupt handlers */
 
 	uint8_t *uncached_buf;
 	flashdrv_info_t info;
