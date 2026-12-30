@@ -214,7 +214,7 @@ struct {
 	unsigned rawmetasz; /* user metadata + ECC16 metadata bytes */
 
 	volatile int result, bch_status, bch_done; /* written by the interrupt handlers */
-	void *readbuf;                             /* buffer of the page read in progress */
+	void *volatile readbuf;                    /* buffer of the page read in progress, used by the BCH handler */
 
 	uint8_t *uncached_buf;
 	flashdrv_info_t info;
@@ -321,7 +321,7 @@ static void bch_cleanInvalDCache(void *buf, size_t len)
 {
 	const size_t lineSize = 64;
 
-	for (uintptr_t addr = (uintptr_t)buf; addr < (uintptr_t)buf + len; addr += lineSize) {
+	for (uintptr_t addr = (uintptr_t)buf & ~(lineSize - 1); addr < (uintptr_t)buf + len; addr += lineSize) {
 		__asm__ volatile("mcr p15, 0, %0, c7, c14, 1" ::"r"(addr)); /* DCCIMVAC */
 	}
 	__asm__ volatile("dsb" ::: "memory");
