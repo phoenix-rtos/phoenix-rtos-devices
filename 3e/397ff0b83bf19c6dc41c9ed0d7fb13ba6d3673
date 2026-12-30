@@ -1,0 +1,19 @@
+spacewire/grspwrtr/Makefile
+  s_591d66cb5a2266::t_f8bc5f5a697458 12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3e397ff0b83bf19c6dc41c9ed0d7fb13ba6d3673",
+  "prompts": {},
+  "sessions": {
+    "s_591d66cb5a2266": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "29127252-a534-4864-a0a3-ef60fabd68a4",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Marek Białowąs <marek.bialowas@phoenix-rtos.com>"
+    }
+  }
+}

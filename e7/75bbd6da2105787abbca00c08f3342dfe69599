@@ -1,0 +1,21 @@
+spacewire/libgrspwrtr/libgrspwrtr.c
+  s_df01034c3ffef1::t_f17e35ed3ca235 63-64,85-88,322-358
+spacewire/libgrspwrtr/libgrspwrtr.h
+  s_df01034c3ffef1::t_948e108951d26b 94-99
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e775bbd6da2105787abbca00c08f3342dfe69599",
+  "prompts": {},
+  "sessions": {
+    "s_df01034c3ffef1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "da95b9e8-83c4-4bba-87b7-17a85aa1dc4f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Lukasz Leczkowski <lukasz.leczkowski@phoenix-rtos.com>"
+    }
+  }
+}
