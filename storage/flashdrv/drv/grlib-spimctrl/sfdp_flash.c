@@ -51,13 +51,12 @@ static const char *nor_vendors[] = {
 /* clang-format on */
 
 
-static const struct nor_info flashInfo[] = {
-	/* Macronix (MXIX) */
-	{ FLASH_ID(0xc2u, 0x2019u), "MX25L25635F", 32 * 1024 * 1024, 0x100, 0x1000, 0x10000, 2, 120, 1000, 150 * 1000, 1 },
-	/* Micron */
-	{ FLASH_ID(0x20u, 0xBB21u), "MT25QU01GB", 64 * 1024 * 1024, 0x100, 0x1000, 0x10000, 2, 400, 1000, 460 * 1000, 2 }
+static const struct nor_meta norMeta[] = {
+	{ FLASH_ID(0xc2u, 0x2019u), "MX25L25635F", 1 },
+	{ FLASH_ID(0x20u, 0xBB21u), "MT25QU01GB", 2 },
 };
 
+static struct nor_info sfdpInfo;
 
 int nor_eraseSubSector(const struct _storage_devCtx_t *ctx, addr_t addr, time_t timeout)
 {
@@ -174,17 +173,27 @@ static int nor_probe(struct _storage_devCtx_t *ctx)
 		}
 	}
 
-	res = -ENXIO;
-	for (size_t i = 0; i < sizeof(flashInfo) / sizeof(flashInfo[0]); ++i) {
-		if ((flashInfo[i].jedecId & 0x00FFFFFFu) == (jedecId & 0x00FFFFFFu)) {
-			ctx->flash_data.sfdp = &flashInfo[i];
-			activeDeviceIdx = i;
-			res = 0;
+	res = sfdp_parseInfo(ctx->spimctrl, &sfdpInfo);
+	if (res < 0) {
+		return res;
+	}
+
+	for (size_t i = 0; i < (sizeof(norMeta) / sizeof(norMeta[0])); ++i) {
+		if ((norMeta[i].jedecId & 0x00FFFFFFu) == (jedecId & 0x00FFFFFFu)) {
+			sfdpInfo.name = norMeta[i].name;
+			sfdpInfo.stacked = norMeta[i].stacked;
 			break;
 		}
 	}
 
-	return res;
+	if (sfdpInfo.stacked > 1) {
+		sfdpInfo.totalSz /= sfdpInfo.stacked;
+		sfdpInfo.tCE /= sfdpInfo.stacked;
+	}
+
+	ctx->flash_data.sfdp = &sfdpInfo;
+
+	return 0;
 }
 
 
@@ -209,6 +218,18 @@ void nor_printInfo(const struct _storage_devCtx_t *ctx)
 	}
 
 	(void)printf("gr765-flashdrv: detected %s %s (0x%x)\n", pVendor, ctx->flash_data.sfdp->name, ctx->flash_data.sfdp->jedecId);
+	(void)printf("\n");
+	(void)printf("gr765-flashdrv: %s %zuB page=%zuB sub=%zuB sect=%zuB tPP=%lld tSsE=%lld tSE=%lld tCE=%lld\n",
+		ctx->flash_data.sfdp->name,
+		ctx->flash_data.sfdp->totalSz,
+		ctx->flash_data.sfdp->pageSz,
+		ctx->flash_data.sfdp->subsectorSz,
+		ctx->flash_data.sfdp->sectorSz,
+		(long long)ctx->flash_data.sfdp->tPP,
+		(long long)ctx->flash_data.sfdp->tSsE,
+		(long long)ctx->flash_data.sfdp->tSE,
+		(long long)ctx->flash_data.sfdp->tCE);
+	(void)printf("\n");
 }
 
 

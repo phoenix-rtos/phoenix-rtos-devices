@@ -1,8 +1,7 @@
 /*
  * Phoenix-RTOS
  *
- * SFDP compatible flash info
- * TBD: leverage SFDP parser to parse data automatically
+ * SFDP compatible flash info parser
  *
  * Copyright 2026 Phoenix Systems
  * Author: Amelia Waszkowska
@@ -15,6 +14,14 @@
 
 
 #include <sys/types.h>
+
+struct spimctrl;
+
+struct nor_meta {
+	uint32_t jedecId;
+	const char *name;
+	uint8_t stacked;
+};
 
 struct nor_info {
 	uint32_t jedecId;
@@ -29,6 +36,9 @@ struct nor_info {
 	time_t tCE;      /* Chip Erase Cycle time */
 	uint8_t stacked; /* number of stacked dice */
 };
+
+
+int sfdp_parseInfo(struct spimctrl *spimctrl, struct nor_info *info);
 
 
 #endif /* _FLASHDRV_SFDP_H_ */
