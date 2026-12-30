@@ -26,7 +26,7 @@
 struct spimctrl {
 	volatile uint32_t *base;
 
-	uint8_t ear; /* extended address register (3-byte mode) */
+	uint8_t ear;             /* extended address register (3-byte mode) */
 	uint8_t extendedAddress; /* 4 byte mode  */
 };
 
@@ -63,6 +63,10 @@ void spimctrl_destroy(struct spimctrl *spimctrl);
 
 /* Change SPI mode */
 void spimctrl_setSpiMode(struct spimctrl *spimctrl, SPIMode_t mode, uint8_t dummyCycles, uint8_t readOp, uint8_t writeOp);
+
+
+/* Get spimctrl scaler */
+uint32_t spimctrl_getScaler(const struct spimctrl *spimctrl);
 
 
 #endif

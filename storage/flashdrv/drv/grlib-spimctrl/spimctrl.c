@@ -19,6 +19,8 @@
 #include "spimctrl.h"
 
 
+#define SPIMCTRL_BASE_CLK_HZ 80000000u
+
 /* Configuration register */
 
 #define DCYCLES (0xFUL << 8)
@@ -100,6 +102,20 @@ static void spimctrl_addressMode(struct spimctrl *spimctrl, int extendedAddr)
 }
 
 
+static void spimctrl_setScaler(struct spimctrl *spimctrl, uint32_t scaler)
+{
+	*(spimctrl->base + flash_scaler) = scaler;
+}
+
+
+uint32_t spimctrl_getScaler(const struct spimctrl *spimctrl)
+{
+	uint32_t scaler = *(spimctrl->base + flash_scaler);
+
+	return SPIMCTRL_BASE_CLK_HZ / (2u * (scaler + 1u));
+}
+
+
 static uint32_t spimctrl_updateReadWriteCmds(struct spimctrl *spimctrl, uint32_t cfg, uint8_t readCmd, uint8_t writeCmd)
 {
 	uint8_t readcmd = readCmd;
@@ -161,6 +177,16 @@ void spimctrl_setSpiMode(struct spimctrl *spimctrl, SPIMode_t mode, uint8_t dumm
 	cfg = spimctrl_updateReadWriteCmds(spimctrl, cfg, readOp, writeOp);
 	cfg = spimctrl_setDummyCycles(spimctrl, cfg, dummyCycles);
 	*(spimctrl->base + flash_cfg) = cfg;
+}
+
+
+static void spimctrl_alternateScaler(volatile uint32_t *spimctrlBase)
+{
+#if defined(ENABLE_ALTERNATE_SCALER) && (ENABLE_ALTERNATE_SCALER != 0)
+	*(spimctrlBase + flash_ctrl) |= EAS;
+#else
+	*(spimctrlBase + flash_ctrl) &= ~EAS;
+#endif /* ENABLE_ALTERNATE_SCALER */
 }
 
 
@@ -268,6 +294,12 @@ int spimctrl_init(struct spimctrl *spimctrl, addr_t mctrlBase, int extendedAddr)
 
 	/* Set address mode */
 	spimctrl_addressMode(spimctrl, extendedAddr);
+
+	/* Set alternate scaler policy */
+	spimctrl_alternateScaler(spimctrl->base);
+
+	/* Set regular scaler */
+	spimctrl_setScaler(spimctrl, 15);
 
 	return 0;
 }
