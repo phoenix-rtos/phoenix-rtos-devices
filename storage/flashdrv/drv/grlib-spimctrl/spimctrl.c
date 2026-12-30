@@ -13,16 +13,10 @@
 
 #include <errno.h>
 #include <sys/mman.h>
-#include <sys/platform.h>
-#include <sys/time.h>
 #include <unistd.h>
-#include <board_config.h>
+#include <stdio.h>
 
 #include "spimctrl.h"
-#include "../commands/flash_cmds.h"
-#include "../sfdp-flash/MT25Q_cmds.h"
-
-#include <stdio.h> /* rmv later */
 
 
 /* Configuration register */
@@ -85,6 +79,24 @@ static int spimctrl_ready(const struct spimctrl *spimctrl)
 	uint32_t val = (*(spimctrl->base + flash_stat) & (INITIALIZED | OPER_DONE));
 
 	return (val == INITIALIZED) ? 1 : 0;
+}
+
+
+static void spimctrl_addressMode(struct spimctrl *spimctrl, int extendedAddr)
+{
+    uint32_t cfg = *(spimctrl->base + flash_cfg);
+
+	cfg &= ~READ_CMD_MASK;
+	if (extendedAddr != 0) {
+		spimctrl->extendedAddress = 1;
+		cfg |= EXTENDED_ADDRESS;
+	}
+	else {
+		spimctrl->extendedAddress = 0;
+		cfg &= ~EXTENDED_ADDRESS;
+	}
+
+    *(spimctrl->base + flash_cfg) = cfg;
 }
 
 
@@ -244,7 +256,7 @@ void spimctrl_reset(const struct spimctrl *spimctrl)
 }
 
 
-int spimctrl_init(struct spimctrl *spimctrl, addr_t mctrlBase)
+int spimctrl_init(struct spimctrl *spimctrl, addr_t mctrlBase, int extendedAddr)
 {
 	spimctrl->base = mmap(NULL, _PAGE_SIZE, PROT_READ | PROT_WRITE, MAP_DEVICE | MAP_PHYSMEM | MAP_ANONYMOUS, -1, mctrlBase);
 	if (spimctrl->base == MAP_FAILED) {
@@ -253,6 +265,9 @@ int spimctrl_init(struct spimctrl *spimctrl, addr_t mctrlBase)
 
 	/* Reset core */
 	spimctrl_reset(spimctrl);
+
+	/* Set address mode */
+	spimctrl_addressMode(spimctrl, extendedAddr);
 
 	return 0;
 }

@@ -26,7 +26,8 @@
 struct spimctrl {
 	volatile uint32_t *base;
 
-	uint8_t ear;
+	uint8_t ear; /* extended address register (3-byte mode) */
+	uint8_t extendedAddress; /* 4 byte mode  */
 };
 
 
@@ -53,7 +54,7 @@ void spimctrl_reset(const struct spimctrl *spimctrl);
 
 
 /* Initialize spimctrl instance */
-int spimctrl_init(struct spimctrl *spimctrl, addr_t mctrlBase);
+int spimctrl_init(struct spimctrl *spimctrl, addr_t mctrlBase, int extendedAddr);
 
 
 /* Destroy spimctrl instance */
