@@ -187,9 +187,11 @@ static const flashdrv_command_t commands[flash_num_commands] = {
 };
 
 
+/* Occupies one page, descriptors are built in buffer[] */
 typedef struct _flashdrv_dma_t {
 	dma_t *last;
 	dma_t *first;
+	uint32_t paddr; /* physical address of this structure */
 	char buffer[];
 } flashdrv_dma_t;
 
@@ -230,6 +232,15 @@ static inline int dma_size(dma_t *dma)
 }
 
 
+/* Physical address of a descriptor (or a command) placed in flashdrv_dma_t */
+static uint32_t dma_va2pa(const void *va)
+{
+	const flashdrv_dma_t *dma = (const void *)((uintptr_t)va & ~(_PAGE_SIZE - 1));
+
+	return dma->paddr + ((uintptr_t)va & (_PAGE_SIZE - 1));
+}
+
+
 static int dma_terminate(dma_t *dma, int err)
 {
 	memset(dma, 0, sizeof(*dma));
@@ -246,7 +257,7 @@ static int dma_check(dma_t *dma, dma_t *fail)
 	memset(dma, 0, sizeof(*dma));
 
 	dma->flags = dma_hot | dma_sense;
-	dma->buffer = (uint32_t)va2pa(fail);
+	dma->buffer = dma_va2pa(fail);
 
 	return sizeof(*dma);
 }
@@ -256,14 +267,19 @@ static void dma_sequence(dma_t *prev, dma_t *next)
 {
 	if (prev != NULL) {
 		prev->flags |= dma_chain;
-		prev->next = (uint32_t)va2pa(next);
+		prev->next = dma_va2pa(next);
 	}
 }
 
 
 static void dma_run(dma_t *dma, int channel)
 {
-	*(flashdrv_common.dma + apbh_ch0_nxtcmdar + channel * apbh_next_channel) = (uint32_t)va2pa(dma);
+	uint32_t paddr = dma_va2pa(dma);
+
+	/* Descriptors have to reach the memory before the channel is started */
+	__asm__ volatile("dsb" ::: "memory");
+
+	*(flashdrv_common.dma + apbh_ch0_nxtcmdar + channel * apbh_next_channel) = paddr;
 	*(flashdrv_common.dma + apbh_ch0_sema + channel * apbh_next_channel) = 1;
 }
 
@@ -315,7 +331,7 @@ static int nand_cmdaddr(gpmi_dma3_t *cmd, int chip, void *buffer, uint16_t addrs
 
 	cmd->dma.flags = dma_hot | dma_w4endcmd | dma_nandlock | dma_read | dma_pio(3);
 	cmd->dma.bufsz = (addrsz & 0x7) + 1;
-	cmd->dma.buffer = (uint32_t)va2pa(buffer);
+	cmd->dma.buffer = dma_va2pa(buffer);
 
 	cmd->ctrl0 = chip * gpmi_chip | gpmi_write | gpmi_command_bytes | gpmi_lock_cs | gpmi_8bit | cmd->dma.bufsz;
 
@@ -463,6 +479,7 @@ flashdrv_dma_t *flashdrv_dmanew(void)
 	if (dma != MAP_FAILED) {
 		dma->last = NULL;
 		dma->first = NULL;
+		dma->paddr = (uint32_t)va2pa(dma);
 	}
 
 	return dma;
