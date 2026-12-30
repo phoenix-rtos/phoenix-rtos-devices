@@ -26,6 +26,7 @@
 #include <posix/utils.h>
 
 #include <libjffs2.h>
+#include <mtd/mtdcache.h>
 #include <ptable.h>
 #include <storage/storage.h>
 
@@ -353,6 +354,8 @@ static ssize_t flashsrv_devWriteRaw(id_t id, flash_i_devctl_t *idevctl, const ch
 		tempsz += rawPagesz;
 	}
 	mutexUnlock(strg->dev->ctx->lock);
+
+	mtdcache_invalidate(strg, strg->start + (off_t)(idevctl->write.address / rawPagesz) * strg->dev->mtd->writesz, rawsz / rawPagesz * strg->dev->mtd->writesz);
 
 	return tempsz > 0 ? tempsz : res;
 }
@@ -839,14 +842,18 @@ static int flashsrv_partAdd(blkcnt_t start, blkcnt_t size, const char *name)
 }
 
 
-static int flashsrv_parseOpts(int argc, char **argv, const char **fs, int *rootfs1, int *rootfs2)
+static int flashsrv_parseOpts(int argc, char **argv, const char **fs, int *rootfs1, int *rootfs2, size_t *cachePages)
 {
 	blkcnt_t partStart, partSize; /* start and size of the partition in erase blocks */
 	char *p, *partName;
 	int err, c;
 
-	while ((c = getopt(argc, argv, "r:p:")) != -1) {
+	while ((c = getopt(argc, argv, "r:p:c:")) != -1) {
 		switch (c) {
+			case 'c': /* number of pages in the read cache, 0 disables it */
+				*cachePages = strtoul(optarg, NULL, 10);
+				break;
+
 			case 'r': /* fs_name:rootfs_part_id[:secondary_rootfs_part_id] */
 
 				*fs = optarg;
@@ -967,6 +974,7 @@ static void flashsrv_signalExit(int sig)
 int main(int argc, char **argv)
 {
 	int rootfs1 = -1, rootfs2 = -1, magic = PHOENIX_REBOOT_MAGIC;
+	size_t cachePages = 64;
 	const char *fs = NULL;
 	ptable_part_t *part;
 	ptable_t *ptable;
@@ -1019,7 +1027,7 @@ int main(int argc, char **argv)
 	}
 
 	/* Based on args, create new partitions and get rootfs index */
-	if (flashsrv_parseOpts(argc, argv, &fs, &rootfs1, &rootfs2) < 0) {
+	if (flashsrv_parseOpts(argc, argv, &fs, &rootfs1, &rootfs2, &cachePages) < 0) {
 		return EXIT_FAILURE;
 	}
 
@@ -1049,6 +1057,14 @@ int main(int argc, char **argv)
 			}
 		}
 		free(ptable);
+	}
+
+	/* Called when all the partitions exist, they share the cache */
+	if (cachePages != 0) {
+		err = mtdcache_init(strg, cachePages);
+		if (err < 0) {
+			LOG_ERROR("no page read cache (%zu pages): %s", cachePages, strerror(err));
+		}
 	}
 
 	err = flashsrv_mountRoot(rootfs1, rootfs2, fs);
