@@ -121,6 +121,8 @@ static void _flashmtd_chunkCorrect(struct _storage_t *strg, unsigned int chunkid
 	}
 	else {
 		memset(data + (chunkidx - 1) * ECCN_DATA_SIZE, 0xff, ECCN_DATA_SIZE);
+		/* Lines of the cached view may have been filled already */
+		strg->dev->ctx->pagedata = data;
 	}
 }
 
@@ -307,7 +309,8 @@ static int flashmtd_read(struct _storage_t *strg, off_t offs, void *data, size_t
 	mutexLock(strg->dev->ctx->lock);
 	while (tempsz < len) {
 		/* TODO: should we skip badblocks ? */
-		err = flashdrv_read(strg->dev->ctx->dma, paddr, strg->dev->ctx->databuf, meta);
+		strg->dev->ctx->pagedata = strg->dev->ctx->cachedbuf;
+		err = flashdrv_read(strg->dev->ctx->dma, paddr, strg->dev->ctx->cachedbuf, meta);
 		if (err < 0) {
 			ret = -EIO;
 			break;
@@ -328,7 +331,7 @@ static int flashmtd_read(struct _storage_t *strg, off_t offs, void *data, size_t
 		}
 
 		chunksz = min(len - tempsz, strg->dev->mtd->writesz - offs);
-		memcpy((unsigned char *)data + tempsz, (unsigned char *)strg->dev->ctx->databuf + offs, chunksz);
+		memcpy((unsigned char *)data + tempsz, (const unsigned char *)strg->dev->ctx->pagedata + offs, chunksz);
 		offs = 0;
 		tempsz += chunksz;
 		paddr++;
@@ -563,6 +566,7 @@ int flashdev_done(storage_t *strg)
 {
 	/* Free device context */
 	munmap(strg->dev->ctx->metabuf, strg->dev->mtd->writesz);
+	munmap(strg->dev->ctx->cachedbuf, strg->dev->mtd->writesz);
 	munmap(strg->dev->ctx->databuf, 2 * strg->dev->mtd->writesz);
 	flashdrv_dmadestroy(strg->dev->ctx->dma);
 	resourceDestroy(strg->dev->ctx->lock);
@@ -617,8 +621,19 @@ int flashdev_init(storage_t *strg)
 		return -ENOMEM;
 	}
 
+	/* Copying out of uncached memory is slow. The view is read-only: its lines are never written back over the DMA data */
+	strg->dev->ctx->cachedbuf = mmap(NULL, info->writesz, PROT_READ, MAP_PHYSMEM | MAP_ANONYMOUS, -1, va2pa(strg->dev->ctx->databuf));
+	if (strg->dev->ctx->cachedbuf == MAP_FAILED) {
+		munmap(strg->dev->ctx->databuf, 2 * info->writesz);
+		flashdrv_dmadestroy(strg->dev->ctx->dma);
+		free(strg->dev->ctx);
+		free(strg->dev);
+		return -ENOMEM;
+	}
+
 	strg->dev->ctx->metabuf = mmap(NULL, info->writesz, PROT_READ | PROT_WRITE, MAP_UNCACHED | MAP_CONTIGUOUS | MAP_ANONYMOUS, -1, 0);
 	if (strg->dev->ctx->metabuf == MAP_FAILED) {
+		munmap(strg->dev->ctx->cachedbuf, info->writesz);
 		munmap(strg->dev->ctx->databuf, 2 * info->writesz);
 		flashdrv_dmadestroy(strg->dev->ctx->dma);
 		free(strg->dev->ctx);
@@ -628,6 +643,7 @@ int flashdev_init(storage_t *strg)
 
 	if (mutexCreate(&strg->dev->ctx->lock) < 0) {
 		munmap(strg->dev->ctx->metabuf, info->writesz);
+		munmap(strg->dev->ctx->cachedbuf, info->writesz);
 		munmap(strg->dev->ctx->databuf, 2 * info->writesz);
 		flashdrv_dmadestroy(strg->dev->ctx->dma);
 		free(strg->dev->ctx);
@@ -640,6 +656,7 @@ int flashdev_init(storage_t *strg)
 	if (strg->dev->mtd == NULL) {
 		resourceDestroy(strg->dev->ctx->lock);
 		munmap(strg->dev->ctx->metabuf, info->writesz);
+		munmap(strg->dev->ctx->cachedbuf, info->writesz);
 		munmap(strg->dev->ctx->databuf, 2 * info->writesz);
 		flashdrv_dmadestroy(strg->dev->ctx->dma);
 		free(strg->dev->ctx);

@@ -214,6 +214,7 @@ struct {
 	unsigned rawmetasz; /* user metadata + ECC16 metadata bytes */
 
 	volatile int result, bch_status, bch_done; /* written by the interrupt handlers */
+	void *readbuf;                             /* buffer of the page read in progress */
 
 	uint8_t *uncached_buf;
 	flashdrv_info_t info;
@@ -314,8 +315,26 @@ static int dma_irqHandler(unsigned int n, void *data)
 }
 
 
+/* Interrupt handlers run in a privileged mode in the address space of the driver, so they can use the CP15 operations.
+ * A fault there stops the kernel: the buffer has to stay mapped during the transfer */
+static void bch_cleanInvalDCache(void *buf, size_t len)
+{
+	const size_t lineSize = 64;
+
+	for (uintptr_t addr = (uintptr_t)buf; addr < (uintptr_t)buf + len; addr += lineSize) {
+		__asm__ volatile("mcr p15, 0, %0, c7, c14, 1" ::"r"(addr)); /* DCCIMVAC */
+	}
+	__asm__ volatile("dsb" ::: "memory");
+}
+
+
 static int bch_irqHandler(unsigned int n, void *data)
 {
+	/* The buffer may be cached: drop the lines read before the BCH filled it */
+	if (flashdrv_common.readbuf != NULL) {
+		bch_cleanInvalDCache(flashdrv_common.readbuf, flashdrv_common.info.writesz);
+	}
+
 	/* Clear interrupt flags */
 	flashdrv_common.bch_status = *(flashdrv_common.bch + bch_status0);
 	flashdrv_common.bch_done = 1;
@@ -842,6 +861,7 @@ int flashdrv_read(flashdrv_dma_t *dma, uint32_t paddr, void *data, flashdrv_meta
 	mutexLock(flashdrv_common.mutex);
 	flashdrv_common.result = 1;
 	flashdrv_common.bch_done = 0;
+	flashdrv_common.readbuf = data;
 	dma_run((dma_t *)dma->first, channel);
 
 	while (!flashdrv_common.bch_done)
@@ -850,6 +870,7 @@ int flashdrv_read(flashdrv_dma_t *dma, uint32_t paddr, void *data, flashdrv_meta
 	while (flashdrv_common.result > 0)
 		interrupt_queueWait(flashdrv_common.dma_cond, 0);
 
+	flashdrv_common.readbuf = NULL;
 	result = flashdrv_common.bch_status;
 	mutexUnlock(flashdrv_common.mutex);
 
