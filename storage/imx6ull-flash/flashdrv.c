@@ -232,7 +232,10 @@ static inline int dma_size(dma_t *dma)
 }
 
 
-/* Physical address of a descriptor (or a command) placed in flashdrv_dma_t */
+/*
+ * Physical address of a descriptor (or a command) placed in flashdrv_dma_t. The structure occupies exactly one page,
+ * so masking the address gives its beginning. The longest chain (page program) takes less than 300 bytes of the page.
+ */
 static uint32_t dma_va2pa(const void *va)
 {
 	const flashdrv_dma_t *dma = (const void *)((uintptr_t)va & ~(_PAGE_SIZE - 1));
@@ -266,6 +269,9 @@ static int dma_check(dma_t *dma, dma_t *fail)
 static void dma_sequence(dma_t *prev, dma_t *next)
 {
 	if (prev != NULL) {
+		/* The first descriptor is in the page of flashdrv_dma_t, so this keeps the whole chain there */
+		assert((((uintptr_t)prev ^ (uintptr_t)next) & ~(_PAGE_SIZE - 1)) == 0);
+
 		prev->flags |= dma_chain;
 		prev->next = dma_va2pa(next);
 	}
