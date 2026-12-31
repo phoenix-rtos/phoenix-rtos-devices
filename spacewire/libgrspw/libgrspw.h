@@ -20,6 +20,8 @@
 #include <string.h>
 #include <stdbool.h>
 
+#include "spw-trace.h"
+
 
 #define SPW_RX_MIN_BUFSZ 4
 #define SPW_TX_MIN_BUFSZ 8
@@ -107,9 +109,16 @@ typedef struct {
 	handle_t rxAckCond;
 
 	volatile uint8_t (*txBuff)[SPW_MAX_PACKET_LEN];
+
 	volatile uint8_t (*rxBuff)[SPW_MAX_PACKET_LEN];
 	volatile spw_txDesc_t *txDesc;
 	volatile spw_rxDesc_t *rxDesc;
+
+	/* array of physical addresses for the DMA */
+	uintptr_t txBuffPa[SPW_TX_DESC_CNT];
+	uintptr_t rxBuffPa[SPW_RX_DESC_CNT];
+
+	uintptr_t rxDescPa; /* stores physical base address of rx descriptor's ring in RAM */
 } spw_dev_t;
 
 
