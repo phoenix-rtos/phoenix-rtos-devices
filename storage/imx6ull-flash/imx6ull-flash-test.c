@@ -1399,6 +1399,102 @@ void test_write_read_erase_raw(void)
 }
 
 
+/* Data of a page, different for each page and round */
+static uint8_t pattern_byte(uint32_t paddr, unsigned int round, unsigned int i)
+{
+	return (uint8_t)(i * 7 + (i >> 8) + paddr * 13 + round * 101);
+}
+
+
+/* Reads pages through a cached view of the DMA buffer, as flashsrv does: old lines of the view must not survive a read */
+void test_cached_view(void)
+{
+	const unsigned int rounds = 3;
+	unsigned int blockno, page, round, i, errors = 0, checked = 0;
+	const volatile uint8_t *view;
+	flashdrv_dma_t *dma;
+	uint32_t paddr, sum = 0;
+	uint8_t *data;
+	flashdrv_meta_t *aux;
+
+	data = mmap(NULL, pagemapsz, PROT_READ | PROT_WRITE, MAP_UNCACHED | MAP_CONTIGUOUS | MAP_ANONYMOUS, -1, 0);
+	if (data == MAP_FAILED) {
+		FAIL("failed to mmap data buffer\n");
+	}
+	aux = (flashdrv_meta_t *)(data + _PAGE_SIZE);
+
+	view = mmap(NULL, _PAGE_SIZE, PROT_READ, MAP_PHYSMEM | MAP_ANONYMOUS, -1, va2pa(data));
+	if (view == MAP_FAILED) {
+		FAIL("failed to mmap cached view\n");
+	}
+
+	dma = flashdrv_dmanew();
+	if (dma == MAP_FAILED) {
+		FAIL("dmanew() failed\n");
+	}
+
+	for (round = 0; round < rounds; ++round) {
+		for (blockno = firstBlock; blockno < firstBlock + blocksCnt; ++blockno) {
+			paddr = blockno * BLOCK_PAGES_CNT;
+			if (flashdrv_isbad(dma, paddr) != 0) {
+				continue;
+			}
+
+			if (flashdrv_erase(dma, paddr) < 0) {
+				printf("[%4u] erase failed\n", blockno);
+				errors++;
+				continue;
+			}
+
+			for (page = 0; page < BLOCK_PAGES_CNT; ++page) {
+				for (i = 0; i < flashinfo.writesz; ++i) {
+					data[i] = pattern_byte(paddr + page, round, i);
+				}
+				if (flashdrv_write(dma, paddr + page, data, NULL) < 0) {
+					printf("[%4u] page %u: write failed\n", blockno, page);
+					errors++;
+				}
+			}
+
+			for (page = 0; page < BLOCK_PAGES_CNT; ++page) {
+				/* Fill the lines of the view with the previous content of the buffer */
+				for (i = 0; i < flashinfo.writesz; i += 32) {
+					sum += view[i];
+				}
+				if (flashdrv_read(dma, paddr + page, (void *)view, aux) < 0) {
+					printf("[%4u] page %u: read failed\n", blockno, page);
+					errors++;
+					continue;
+				}
+				for (i = 0; i < flashinfo.writesz; ++i) {
+					if (view[i] != pattern_byte(paddr + page, round, i)) {
+						printf("[%4u] page %u: invalid data at %u: 0x%02x (uncached 0x%02x, expected 0x%02x)\n",
+								blockno, page, i, view[i], data[i], pattern_byte(paddr + page, round, i));
+						errors++;
+						break;
+					}
+				}
+				checked++;
+			}
+			WATCHDOG_KICK();
+		}
+	}
+
+	/* Leave the blocks erased */
+	for (blockno = firstBlock; blockno < firstBlock + blocksCnt; ++blockno) {
+		if (flashdrv_isbad(dma, blockno * BLOCK_PAGES_CNT) == 0) {
+			(void)flashdrv_erase(dma, blockno * BLOCK_PAGES_CNT);
+		}
+	}
+
+	printf("test_cached_view: %u pages checked, %u errors (%u)\n", checked, errors, sum & 1U);
+
+	flashdrv_dmadestroy(dma);
+	munmap((void *)view, _PAGE_SIZE);
+	munmap(data, pagemapsz);
+}
+
+
 /* Erase whole flash, write test pattern on block zero and check if it appeared in any other block */
 void test_memory_aliasing(void)
 {
@@ -1692,6 +1788,8 @@ int main(int argc, char **argv)
 		WATCHDOG_KICK();
 		test_meta();
 		test_ecc();
+		WATCHDOG_KICK();
+		test_cached_view();
 		printf("%s: tests finished\n", argv[0]);
 		return 0;
 	}
