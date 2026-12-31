@@ -14,6 +14,7 @@
 #include <errno.h>
 #include <limits.h>
 #include <stdint.h>
+#include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -121,8 +122,6 @@ static void _flashmtd_chunkCorrect(struct _storage_t *strg, unsigned int chunkid
 	}
 	else {
 		memset(data + (chunkidx - 1) * ECCN_DATA_SIZE, 0xff, ECCN_DATA_SIZE);
-		/* Lines of the cached view may have been filled already */
-		strg->dev->ctx->pagedata = data;
 	}
 }
 
@@ -213,12 +212,15 @@ static int _flashmtd_blockMaxflips(struct _storage_t *strg, uint32_t pageaddr)
 }
 
 
-static int _flashmtd_checkECC(struct _storage_t *strg, uint32_t pageaddr, int nchunks)
+/* Sets corrected if an erased chunk with bitflips was corrected in databuf (the cached view may still show the bitflips) */
+static int _flashmtd_checkECC(struct _storage_t *strg, uint32_t pageaddr, int nchunks, bool *corrected)
 {
 	int ret = 0, chunkidx, nflips;
 	unsigned int maxflips = 0;
 	struct _storage_devCtx_t *ctx = strg->dev->ctx;
 	flashdrv_meta_t *meta = ctx->metabuf;
+
+	*corrected = false;
 
 	for (chunkidx = 0; chunkidx < nchunks; chunkidx++) {
 		nflips = _flashmtd_chunkFlips(strg, meta, pageaddr, chunkidx);
@@ -229,6 +231,9 @@ static int _flashmtd_checkECC(struct _storage_t *strg, uint32_t pageaddr, int nc
 		if (chunk_is_uncorrectable(chunkidx, nflips)) {
 			/* Continue reading, later return -EBADMSG */
 			ret = -EBADMSG;
+		}
+		else if ((nflips > 0) && (meta->errors[chunkidx] == flash_uncorrectable)) {
+			*corrected = true;
 		}
 
 		maxflips = max(nflips, maxflips);
@@ -302,6 +307,8 @@ static int flashmtd_read(struct _storage_t *strg, off_t offs, void *data, size_t
 	size_t tempsz = 0, chunksz;
 	flashdrv_meta_t *meta = strg->dev->ctx->metabuf;
 	const int nchunks = sizeof(meta->errors) / sizeof(meta->errors[0]);
+	const unsigned char *page;
+	bool corrected;
 
 	paddr = offs / strg->dev->mtd->writesz;
 	offs %= strg->dev->mtd->writesz;
@@ -309,14 +316,14 @@ static int flashmtd_read(struct _storage_t *strg, off_t offs, void *data, size_t
 	mutexLock(strg->dev->ctx->lock);
 	while (tempsz < len) {
 		/* TODO: should we skip badblocks ? */
-		strg->dev->ctx->pagedata = strg->dev->ctx->cachedbuf;
-		err = flashdrv_read(strg->dev->ctx->dma, paddr, strg->dev->ctx->cachedbuf, meta);
+		/* The DMA writes to the memory behind the view, the driver only invalidates the lines of the view */
+		err = flashdrv_read(strg->dev->ctx->dma, paddr, (void *)strg->dev->ctx->cachedbuf, meta);
 		if (err < 0) {
 			ret = -EIO;
 			break;
 		}
 
-		err = _flashmtd_checkECC(strg, paddr, nchunks);
+		err = _flashmtd_checkECC(strg, paddr, nchunks, &corrected);
 		if (err == -EBADMSG) {
 			/* Continue reading, let the client handle -EBADMSG */
 			ret = -EBADMSG;
@@ -331,7 +338,8 @@ static int flashmtd_read(struct _storage_t *strg, off_t offs, void *data, size_t
 		}
 
 		chunksz = min(len - tempsz, strg->dev->mtd->writesz - offs);
-		memcpy((unsigned char *)data + tempsz, (const unsigned char *)strg->dev->ctx->pagedata + offs, chunksz);
+		page = corrected ? strg->dev->ctx->databuf : strg->dev->ctx->cachedbuf;
+		memcpy((unsigned char *)data + tempsz, page + offs, chunksz);
 		offs = 0;
 		tempsz += chunksz;
 		paddr++;
@@ -381,6 +389,7 @@ static int flashmtd_metaRead(struct _storage_t *strg, off_t offs, void *data, si
 	int err, ret = EOK;
 	size_t tempsz = 0, chunksz;
 	flashdrv_meta_t *meta = strg->dev->ctx->metabuf;
+	bool corrected;
 
 	if ((offs % strg->dev->mtd->writesz) != 0) {
 		return -EINVAL;
@@ -397,7 +406,7 @@ static int flashmtd_metaRead(struct _storage_t *strg, off_t offs, void *data, si
 		}
 
 		/* Check only metadata chunk (DATA0) */
-		err = _flashmtd_checkECC(strg, paddr, 1);
+		err = _flashmtd_checkECC(strg, paddr, 1, &corrected);
 		if (err == -EBADMSG) {
 			/* Continue reading, let the client handle -EBADMSG */
 			ret = -EBADMSG;
@@ -566,7 +575,7 @@ int flashdev_done(storage_t *strg)
 {
 	/* Free device context */
 	munmap(strg->dev->ctx->metabuf, strg->dev->mtd->writesz);
-	munmap(strg->dev->ctx->cachedbuf, strg->dev->mtd->writesz);
+	munmap((void *)strg->dev->ctx->cachedbuf, strg->dev->mtd->writesz);
 	munmap(strg->dev->ctx->databuf, 2 * strg->dev->mtd->writesz);
 	flashdrv_dmadestroy(strg->dev->ctx->dma);
 	resourceDestroy(strg->dev->ctx->lock);
@@ -633,7 +642,7 @@ int flashdev_init(storage_t *strg)
 
 	strg->dev->ctx->metabuf = mmap(NULL, info->writesz, PROT_READ | PROT_WRITE, MAP_UNCACHED | MAP_CONTIGUOUS | MAP_ANONYMOUS, -1, 0);
 	if (strg->dev->ctx->metabuf == MAP_FAILED) {
-		munmap(strg->dev->ctx->cachedbuf, info->writesz);
+		munmap((void *)strg->dev->ctx->cachedbuf, info->writesz);
 		munmap(strg->dev->ctx->databuf, 2 * info->writesz);
 		flashdrv_dmadestroy(strg->dev->ctx->dma);
 		free(strg->dev->ctx);
@@ -643,7 +652,7 @@ int flashdev_init(storage_t *strg)
 
 	if (mutexCreate(&strg->dev->ctx->lock) < 0) {
 		munmap(strg->dev->ctx->metabuf, info->writesz);
-		munmap(strg->dev->ctx->cachedbuf, info->writesz);
+		munmap((void *)strg->dev->ctx->cachedbuf, info->writesz);
 		munmap(strg->dev->ctx->databuf, 2 * info->writesz);
 		flashdrv_dmadestroy(strg->dev->ctx->dma);
 		free(strg->dev->ctx);
@@ -656,7 +665,7 @@ int flashdev_init(storage_t *strg)
 	if (strg->dev->mtd == NULL) {
 		resourceDestroy(strg->dev->ctx->lock);
 		munmap(strg->dev->ctx->metabuf, info->writesz);
-		munmap(strg->dev->ctx->cachedbuf, info->writesz);
+		munmap((void *)strg->dev->ctx->cachedbuf, info->writesz);
 		munmap(strg->dev->ctx->databuf, 2 * info->writesz);
 		flashdrv_dmadestroy(strg->dev->ctx->dma);
 		free(strg->dev->ctx);

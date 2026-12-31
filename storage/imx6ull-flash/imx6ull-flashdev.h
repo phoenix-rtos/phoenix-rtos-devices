@@ -21,10 +21,9 @@
 /* Storage device context definition */
 typedef struct _storage_devCtx_t {
 	flashdrv_dma_t *dma;
-	void *databuf; /* at least writesz + metasz */
-	void *cachedbuf;      /* cached read-only view of the first writesz of databuf */
-	const void *pagedata; /* the page read last: cachedbuf or databuf */
-	void *metabuf; /* at least metasz */
+	void *databuf;         /* at least writesz + metasz */
+	const void *cachedbuf; /* cached view of the first writesz of databuf */
+	void *metabuf;         /* at least metasz */
 	handle_t lock;
 } storage_devCtx_t;
 
