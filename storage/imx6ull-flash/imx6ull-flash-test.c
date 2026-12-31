@@ -36,6 +36,9 @@
 static flashdrv_info_t flashinfo;
 static size_t pagemapsz;
 
+/* Erase blocks which the tests may overwrite, the whole flash by default */
+static unsigned int firstBlock, blocksCnt;
+
 #define FLASHDRV_PAGESZ  (flashinfo.writesz + flashinfo.metasz)
 #define TOTAL_BLOCKS_CNT (flashinfo.size / flashinfo.erasesz)
 #define BLOCK_PAGES_CNT  (flashinfo.erasesz / flashinfo.writesz)
@@ -430,7 +433,7 @@ static unsigned int flashdrv_checkErased(const void *buff, size_t boffs, size_t 
 /* Checks ECC corrections reported by the BCH module */
 void test_ecc(void)
 {
-	const unsigned int paddr = rand() % (TOTAL_BLOCKS_CNT * BLOCK_PAGES_CNT); /* Page under testing */
+	const unsigned int paddr = firstBlock * BLOCK_PAGES_CNT + rand() % (blocksCnt * BLOCK_PAGES_CNT); /* Page under testing */
 	const unsigned int rawmetasz = 16 + 26;                                   /* 16B META + 26B ECC16 */
 	const unsigned int rawdatasz = 512 + 23;                                  /* 512B DATA + 22.75B ECC14 (adding 2 bits for byte alignment) */
 	const unsigned int maxmetaecc = 16;                                       /* Max number of bits per meta chunk ECC can correct */
@@ -761,7 +764,7 @@ void test_meta(void)
 	int err, i;
 
 	/* block under testing */
-	const unsigned int blockno = 0;
+	const unsigned int blockno = firstBlock;
 	uint32_t paddr = blockno * 64;
 
 	data = mmap(NULL, pagemapsz, PROT_READ | PROT_WRITE, MAP_UNCACHED | MAP_CONTIGUOUS | MAP_ANONYMOUS, -1, 0);
@@ -1357,7 +1360,7 @@ void test_write_read_erase(void)
 	meta = data + _PAGE_SIZE;
 	dma = flashdrv_dmanew();
 
-	for (blockno = 0; blockno < TOTAL_BLOCKS_CNT; ++blockno) {
+	for (blockno = firstBlock; blockno < firstBlock + blocksCnt; ++blockno) {
 		test_single_block(dma, blockno, data, meta);
 		if ((blockno + 1) % 1024 == 0) {
 			START_NEXT_CNT("block_1024", 1024);
@@ -1384,7 +1387,7 @@ void test_write_read_erase_raw(void)
 	dma = flashdrv_dmanew();
 
 	/* check every erease block (read first page metadata as RAW to omit ECC checks) */
-	for (blockno = 0; blockno < TOTAL_BLOCKS_CNT; ++blockno) {
+	for (blockno = firstBlock; blockno < firstBlock + blocksCnt; ++blockno) {
 		//printf("\rblock %4u\n", blockno);
 		test_single_block_raw(dma, blockno, data, meta);
 	}
@@ -1671,6 +1674,27 @@ int main(int argc, char **argv)
 	printf("%s: %s: size: %llu, writesz: %u, chips: %u\n",
 		argv[0], flashinfo.name, flashinfo.size, flashinfo.writesz, flashinfo.chips);
 
+	firstBlock = 0;
+	blocksCnt = TOTAL_BLOCKS_CNT;
+
+	/* first_block count: test only these blocks and keep the rest of the flash */
+	if (argc == 3) {
+		firstBlock = strtoul(argv[1], NULL, 0);
+		blocksCnt = strtoul(argv[2], NULL, 0);
+		if ((blocksCnt == 0) || (firstBlock >= TOTAL_BLOCKS_CNT) || (blocksCnt > TOTAL_BLOCKS_CNT - firstBlock)) {
+			printf("%s: invalid range of blocks\n", argv[0]);
+			return 1;
+		}
+		printf("%s: testing blocks %u-%u\n", argv[0], firstBlock, firstBlock + blocksCnt - 1);
+
+		test_write_read_erase();
+		test_write_read_erase_raw();
+		WATCHDOG_KICK();
+		test_meta();
+		test_ecc();
+		printf("%s: tests finished\n", argv[0]);
+		return 0;
+	}
 
 	START();
 
