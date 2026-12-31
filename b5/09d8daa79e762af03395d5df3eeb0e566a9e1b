@@ -1,0 +1,21 @@
+storage/imx6ull-flash/flashdev.c
+  s_81a1f4bb6e5fcb::t_558caf3978a97d 250-268,329-330,351,586,653,663,676
+storage/imx6ull-flash/imx6ull-flashdev.h
+  s_81a1f4bb6e5fcb::t_82dfdb0739223f 24-26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b509d8daa79e762af03395d5df3eeb0e566a9e1b",
+  "prompts": {},
+  "sessions": {
+    "s_81a1f4bb6e5fcb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7d22c718-6c1d-4fc6-81a2-c08f9c3349c1",
+        "model": "unknown"
+      },
+      "human_author": "Marek Białowąs <marek.bialowas@phoenix-rtos.com>"
+    }
+  }
+}

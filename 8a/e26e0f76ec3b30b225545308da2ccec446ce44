@@ -1,0 +1,26 @@
+storage/imx6ull-flash/imx6ull-flash-test.c
+  h_edab809c32d497 39-41,436,767,1363,1390,1677-1697
+storage/imx6ull-flash/flashdrv.c
+  s_81a1f4bb6e5fcb::t_d19e65b883b4b4 236-239,273-275
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8ae26e0f76ec3b30b225545308da2ccec446ce44",
+  "prompts": {},
+  "humans": {
+    "h_edab809c32d497": {
+      "author": "Marek Białowąs <marek.bialowas@phoenix-rtos.com>"
+    }
+  },
+  "sessions": {
+    "s_81a1f4bb6e5fcb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7d22c718-6c1d-4fc6-81a2-c08f9c3349c1",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Marek Białowąs <marek.bialowas@phoenix-rtos.com>"
+    }
+  }
+}
