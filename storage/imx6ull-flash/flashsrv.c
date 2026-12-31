@@ -1061,7 +1061,7 @@ int main(int argc, char **argv)
 
 	/* Called when all the partitions exist, they share the cache */
 	if (cachePages != 0) {
-		err = mtdcache_init(strg, cachePages);
+		err = mtdcache_init(strg, strg->dev->mtd->writesz, cachePages);
 		if (err < 0) {
 			LOG_ERROR("no page read cache (%zu pages): %s", cachePages, strerror(err));
 		}
