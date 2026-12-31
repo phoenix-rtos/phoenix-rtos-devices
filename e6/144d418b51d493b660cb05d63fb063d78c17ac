@@ -1,0 +1,38 @@
+storage/imx6ull-flash/imx6ull-flashdev.h
+  s_aefb43ae6c4ab5::t_78e6bc6fb987b8 32-48
+storage/imx6ull-flash/imx6ull-flashsrv.h
+  s_aefb43ae6c4ab5::t_332fe23052a2e6 44-45,49-50,93
+  s_aefb43ae6c4ab5::t_ee8463c247eae8 32-33
+  s_aefb43ae6c4ab5::t_78e6bc6fb987b8 46-48
+  s_aefb43ae6c4ab5::t_b0c2864a22983c 91-92,94
+storage/imx6ull-flash/Makefile
+  s_aefb43ae6c4ab5::t_78e6bc6fb987b8 17
+storage/imx6ull-flash/flashdev.c
+  s_aefb43ae6c4ab5::t_78e6bc6fb987b8 287
+  s_aefb43ae6c4ab5::t_ee8463c247eae8 336,353-355,362,373,375-381,383,385,396-397,399-400
+  s_aefb43ae6c4ab5::t_4a71e4b16ffcaf 24-25,297-298,303-335,337-352,356-361,363-372,374,382,384,386-388,398,404-419,454,489-490,604
+  s_aefb43ae6c4ab5::t_6c22e4fd7df61b 393,401-403
+  s_aefb43ae6c4ab5::t_dcf4fda8ec2554 605
+storage/imx6ull-flash/flashsrv.c
+  s_aefb43ae6c4ab5::t_b0c2864a22983c 610,854-857,864,866-869
+  s_aefb43ae6c4ab5::t_c1b24a892f0d8b 357-359
+  s_aefb43ae6c4ab5::t_8e68a89d847474 616-617,1048-1049
+  s_aefb43ae6c4ab5::t_332fe23052a2e6 612,614
+  s_aefb43ae6c4ab5::t_78e6bc6fb987b8 563,611,613,615,1046-1047
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e6144d418b51d493b660cb05d63fb063d78c17ac",
+  "prompts": {},
+  "sessions": {
+    "s_aefb43ae6c4ab5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "47024dd1-9607-45d7-a8d8-bac9bdaa5945",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Marek Białowąs <marek.bialowas@phoenix-rtos.com>"
+    }
+  }
+}
