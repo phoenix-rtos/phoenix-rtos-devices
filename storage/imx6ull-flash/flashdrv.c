@@ -187,9 +187,11 @@ static const flashdrv_command_t commands[flash_num_commands] = {
 };
 
 
+/* Occupies one page, descriptors are built in buffer[] */
 typedef struct _flashdrv_dma_t {
 	dma_t *last;
 	dma_t *first;
+	uint32_t paddr; /* physical address of this structure */
 	char buffer[];
 } flashdrv_dma_t;
 
@@ -207,11 +209,11 @@ struct {
 	volatile uint32_t *dma;
 	volatile uint32_t *mux;
 
-	handle_t mutex, wait_mutex, bch_cond, dma_cond;
+	handle_t mutex, bch_cond, dma_cond;
 	handle_t intbch, intdma, intgpmi;
 	unsigned rawmetasz; /* user metadata + ECC16 metadata bytes */
 
-	int result, bch_status, bch_done;
+	volatile int result, bch_status, bch_done; /* written by the interrupt handlers */
 
 	uint8_t *uncached_buf;
 	flashdrv_info_t info;
@@ -227,6 +229,18 @@ static inline int dma_pio(int pio)
 static inline int dma_size(dma_t *dma)
 {
 	return sizeof(dma_t) + ((dma->flags >> 12) & 0xf) * sizeof(uint32_t);
+}
+
+
+/*
+ * Physical address of a descriptor (or a command) placed in flashdrv_dma_t. The structure occupies exactly one page,
+ * so masking the address gives its beginning. The longest chain (page program) takes less than 300 bytes of the page.
+ */
+static uint32_t dma_va2pa(const void *va)
+{
+	const flashdrv_dma_t *dma = (const void *)((uintptr_t)va & ~(_PAGE_SIZE - 1));
+
+	return dma->paddr + ((uintptr_t)va & (_PAGE_SIZE - 1));
 }
 
 
@@ -246,7 +260,7 @@ static int dma_check(dma_t *dma, dma_t *fail)
 	memset(dma, 0, sizeof(*dma));
 
 	dma->flags = dma_hot | dma_sense;
-	dma->buffer = (uint32_t)va2pa(fail);
+	dma->buffer = dma_va2pa(fail);
 
 	return sizeof(*dma);
 }
@@ -255,15 +269,23 @@ static int dma_check(dma_t *dma, dma_t *fail)
 static void dma_sequence(dma_t *prev, dma_t *next)
 {
 	if (prev != NULL) {
+		/* The first descriptor is in the page of flashdrv_dma_t, so this keeps the whole chain there */
+		assert((((uintptr_t)prev ^ (uintptr_t)next) & ~(_PAGE_SIZE - 1)) == 0);
+
 		prev->flags |= dma_chain;
-		prev->next = (uint32_t)va2pa(next);
+		prev->next = dma_va2pa(next);
 	}
 }
 
 
 static void dma_run(dma_t *dma, int channel)
 {
-	*(flashdrv_common.dma + apbh_ch0_nxtcmdar + channel * apbh_next_channel) = (uint32_t)va2pa(dma);
+	uint32_t paddr = dma_va2pa(dma);
+
+	/* Descriptors have to reach the memory before the channel is started */
+	__asm__ volatile("dsb" ::: "memory");
+
+	*(flashdrv_common.dma + apbh_ch0_nxtcmdar + channel * apbh_next_channel) = paddr;
 	*(flashdrv_common.dma + apbh_ch0_sema + channel * apbh_next_channel) = 1;
 }
 
@@ -315,7 +337,7 @@ static int nand_cmdaddr(gpmi_dma3_t *cmd, int chip, void *buffer, uint16_t addrs
 
 	cmd->dma.flags = dma_hot | dma_w4endcmd | dma_nandlock | dma_read | dma_pio(3);
 	cmd->dma.bufsz = (addrsz & 0x7) + 1;
-	cmd->dma.buffer = (uint32_t)va2pa(buffer);
+	cmd->dma.buffer = dma_va2pa(buffer);
 
 	cmd->ctrl0 = chip * gpmi_chip | gpmi_write | gpmi_command_bytes | gpmi_lock_cs | gpmi_8bit | cmd->dma.bufsz;
 
@@ -463,6 +485,7 @@ flashdrv_dma_t *flashdrv_dmanew(void)
 	if (dma != MAP_FAILED) {
 		dma->last = NULL;
 		dma->first = NULL;
+		dma->paddr = (uint32_t)va2pa(dma);
 	}
 
 	return dma;
@@ -674,10 +697,8 @@ int flashdrv_reset(flashdrv_dma_t *dma, int chip)
 	flashdrv_common.result = 1;
 	dma_run((dma_t *)dma->first, channel);
 
-	mutexLock(flashdrv_common.wait_mutex);
 	while (flashdrv_common.result > 0)
-		condWait(flashdrv_common.dma_cond, flashdrv_common.wait_mutex, 0);
-	mutexUnlock(flashdrv_common.wait_mutex);
+		interrupt_queueWait(flashdrv_common.dma_cond, 0);
 
 	err = flashdrv_common.result;
 	mutexUnlock(flashdrv_common.mutex);
@@ -706,10 +727,8 @@ static int flashdrv_readid(flashdrv_dma_t *dma, int chip, flash_id_t *flash_id)
 	flashdrv_common.result = 1;
 	dma_run((dma_t *)dma->first, channel);
 
-	mutexLock(flashdrv_common.wait_mutex);
 	while (flashdrv_common.result > 0)
-		condWait(flashdrv_common.dma_cond, flashdrv_common.wait_mutex, 0);
-	mutexUnlock(flashdrv_common.wait_mutex);
+		interrupt_queueWait(flashdrv_common.dma_cond, 0);
 
 	err = flashdrv_common.result;
 	mutexUnlock(flashdrv_common.mutex);
@@ -772,10 +791,8 @@ int flashdrv_write(flashdrv_dma_t *dma, uint32_t paddr, void *data, char *aux)
 	flashdrv_common.result = 1;
 	dma_run((dma_t *)dma->first, channel);
 
-	mutexLock(flashdrv_common.wait_mutex);
 	while (flashdrv_common.result > 0)
-		condWait(flashdrv_common.dma_cond, flashdrv_common.wait_mutex, 0);
-	mutexUnlock(flashdrv_common.wait_mutex);
+		interrupt_queueWait(flashdrv_common.dma_cond, 0);
 
 	err = flashdrv_common.result;
 
@@ -827,13 +844,11 @@ int flashdrv_read(flashdrv_dma_t *dma, uint32_t paddr, void *data, flashdrv_meta
 	flashdrv_common.bch_done = 0;
 	dma_run((dma_t *)dma->first, channel);
 
-	mutexLock(flashdrv_common.wait_mutex);
 	while (!flashdrv_common.bch_done)
-		condWait(flashdrv_common.bch_cond, flashdrv_common.wait_mutex, 0);
+		interrupt_queueWait(flashdrv_common.bch_cond, 0);
 
 	while (flashdrv_common.result > 0)
-		condWait(flashdrv_common.dma_cond, flashdrv_common.wait_mutex, 0);
-	mutexUnlock(flashdrv_common.wait_mutex);
+		interrupt_queueWait(flashdrv_common.dma_cond, 0);
 
 	result = flashdrv_common.bch_status;
 	mutexUnlock(flashdrv_common.mutex);
@@ -863,10 +878,8 @@ int flashdrv_erase(flashdrv_dma_t *dma, uint32_t paddr)
 	flashdrv_common.result = 1;
 	dma_run((dma_t *)dma->first, channel);
 
-	mutexLock(flashdrv_common.wait_mutex);
 	while (flashdrv_common.result > 0)
-		condWait(flashdrv_common.dma_cond, flashdrv_common.wait_mutex, 0);
-	mutexUnlock(flashdrv_common.wait_mutex);
+		interrupt_queueWait(flashdrv_common.dma_cond, 0);
 
 	result = flashdrv_common.result;
 	mutexUnlock(flashdrv_common.mutex);
@@ -900,10 +913,8 @@ int flashdrv_writeraw(flashdrv_dma_t *dma, uint32_t paddr, void *data, int sz)
 	flashdrv_common.result = 1;
 	dma_run((dma_t *)dma->first, channel);
 
-	mutexLock(flashdrv_common.wait_mutex);
 	while (flashdrv_common.result > 0)
-		condWait(flashdrv_common.dma_cond, flashdrv_common.wait_mutex, 0);
-	mutexUnlock(flashdrv_common.wait_mutex);
+		interrupt_queueWait(flashdrv_common.dma_cond, 0);
 
 	err = flashdrv_common.result;
 	mutexUnlock(flashdrv_common.mutex);
@@ -938,10 +949,8 @@ int flashdrv_readraw(flashdrv_dma_t *dma, uint32_t paddr, void *data, int sz)
 	flashdrv_common.result = 1;
 	dma_run((dma_t *)dma->first, channel);
 
-	mutexLock(flashdrv_common.wait_mutex);
 	while (flashdrv_common.result > 0)
-		condWait(flashdrv_common.dma_cond, flashdrv_common.wait_mutex, 0);
-	mutexUnlock(flashdrv_common.wait_mutex);
+		interrupt_queueWait(flashdrv_common.dma_cond, 0);
 
 	err = flashdrv_common.result;
 	mutexUnlock(flashdrv_common.mutex);
@@ -981,10 +990,8 @@ int flashdrv_isbad(flashdrv_dma_t *dma, uint32_t paddr)
 	flashdrv_common.result = 1;
 	dma_run((dma_t *)dma->first, channel);
 
-	mutexLock(flashdrv_common.wait_mutex);
 	while (flashdrv_common.result > 0)
-		condWait(flashdrv_common.dma_cond, flashdrv_common.wait_mutex, 0);
-	mutexUnlock(flashdrv_common.wait_mutex);
+		interrupt_queueWait(flashdrv_common.dma_cond, 0);
 
 	isbad = flashdrv_common.result;
 	if (isbad < 0)
@@ -1031,10 +1038,8 @@ int flashdrv_markbad(flashdrv_dma_t *dma, uint32_t paddr)
 	flashdrv_common.result = 1;
 	dma_run((dma_t *)dma->first, channel);
 
-	mutexLock(flashdrv_common.wait_mutex);
 	while (flashdrv_common.result > 0)
-		condWait(flashdrv_common.dma_cond, flashdrv_common.wait_mutex, 0);
-	mutexUnlock(flashdrv_common.wait_mutex);
+		interrupt_queueWait(flashdrv_common.dma_cond, 0);
 
 	err = flashdrv_common.result;
 	mutexUnlock(flashdrv_common.mutex);
@@ -1139,10 +1144,10 @@ void flashdrv_init(void)
 
 	flashdrv_common.dma_cond = flashdrv_common.bch_cond = flashdrv_common.mutex = 0;
 
-	condCreate(&flashdrv_common.bch_cond);
-	condCreate(&flashdrv_common.dma_cond);
+	/* Interrupts are awaited with the mutex held, the wake-up of a handler that ran before the wait is kept */
+	interrupt_queueCreate(&flashdrv_common.bch_cond, PH_CLOCK_RELATIVE);
+	interrupt_queueCreate(&flashdrv_common.dma_cond, PH_CLOCK_RELATIVE);
 	mutexCreate(&flashdrv_common.mutex);
-	mutexCreate(&flashdrv_common.wait_mutex);
 
 	flashdrv_setDevClock(pctl_clk_apbhdma, 3);
 	flashdrv_setDevClock(pctl_clk_rawnand_u_gpmi_input_apb, 3);
