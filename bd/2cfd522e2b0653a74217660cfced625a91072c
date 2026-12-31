@@ -1,0 +1,14 @@
+storage/imx6ull-flash/flashsrv.c
+  h_edab809c32d497 1064
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "bd2cfd522e2b0653a74217660cfced625a91072c",
+  "prompts": {},
+  "humans": {
+    "h_edab809c32d497": {
+      "author": "Marek Białowąs <marek.bialowas@phoenix-rtos.com>"
+    }
+  }
+}
